@@ -250,13 +250,20 @@ Steps 1 to 5 are in. Still to do:
   redraw (Page Down held in a full window, smooth scroll on). GUS obeys an XOFF when it next looks at the input; see
   whether characters are lost (the terminal shows a checkerboard character). Accepted until then.
 - The longest key with four sessions open and three at rest (gate G2, users) moves from about 62 to about 104 ms when 512 unused bytes are added to one function of the old code (12 start times each, 2027-01-01). Understood (2027-01-02, [phase3/typing-position.md](phase3/typing-position.md)): the code costs the same wherever it lies; the longest key is the one that meets the kernel's sync of the file system, which comes every 30 s and takes 39 to 124 ms, and a shift of a few milliseconds decides whether a key meets its beginning or its end. The gate no longer shows the figure; it counts the keys that waited more than 100 ms. Open: what that document asks of the port.
-- **Cal, month view on a small screen (owner, 2027-01-01; chosen 2027-01-02; being built).** Below a certain size (120 x 40 for
-  now) a day of the month view says how much there is in the day. The owner chose, from four suggestions:
-  - *A strip of the day on the date line.* Six characters after the day's number, one for every two hours from 8 to 20: empty,
-    half or full (`. : #` on a VT100, blocks where the terminal has them). The date line has 11 or 12 characters, so it fits.
-  - *The two lines under it summarise only what does not fit.* A day whose entries fit shows them as today. Otherwise line 1
-    is for all-day entries (the title if there is one, else `2 all day`) and line 2 for the timed ones (`5 timed`).
-  Not chosen: the span and count, counts by part of the day, the chosen day in full below the month.
+- **Cal, month view on a small screen (owner, 2027-01-01; chosen and built 2027-01-02).** On a screen smaller than 120 x 40
+  (`BIG_COLS`, `BIG_ROWS` in src/cal/clpaint.c) a day of the month view says how much there is in it. Tests: t_cal_tty
+  (test_strip, test_small, test_large; the screens cal_busy and cal_busy_vt100).
+  - *A strip of the day on the date line:* `29* #..#:.`, which fills the ten characters a day has at 80 columns. Six signs for
+    two hours each from 8 to 20: `.` nothing, `:` up to 89 minutes taken, `#` 90 or more; `.`, the medium shade and the solid
+    block on terminals with colours and on a PC. Serial terminals have no half block, and their light shade is the medium one.
+  - What is before 8 counts into the first sign and what is after 20 into the last: there is no room for a mark of its own. An
+    event without a length shows as `:`. A day without timed events has no strip, so that the full days stand out.
+  - *The lines under it summarise only what does not fit.* With both kinds: the title of the one all-day event or `2 all day`,
+    then the timed one or `5 timed`. With one kind only: the first event and `+4 timed` or `+2 all day`. With more than two
+    lines (100 x 30) the timed ones use them all. A day in the middle of a longer event counts as all day, as elsewhere in
+    Cal, but fills the strip.
+  - The strip has the attribute of the date line, so there is no new theme entry, and a key only changes attributes.
+  - Not chosen: the span and count, counts by part of the day, the chosen day in full below the month.
 - Write: an unfinished page count of a document that is no longer in front keeps about 12 KB until the document is changed, closed
   or brought back (found 2027-01-01 with the fault in `edit_at`). Matters on DOS with several windows. Also: that fault has no
   regression test of its own (the clock of `make()` ahead of `tui_clock()`).

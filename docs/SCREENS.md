@@ -91,6 +91,11 @@ theme blue. The same pictures as SVG lie beside them in `docs/images/screens/`.
 
 ## Cal: a month
 
+On a screen smaller than 120 x 40 each day has a strip behind its number: six signs for the two
+hours from 8:00, 10:00 and so on to 18:00, `.` free, `:` partly taken, `#` taken for an hour and a
+half or more (a shade and a solid block where the terminal has colours, and on a PC). Under it are
+the events or, if they do not all fit, how many there are: `2 all day`, `5 timed`, `+4 timed`.
+
 <img src="images/screens/cal-month-mono.png" width="49%" alt="Cal: a month, mono"> <img src="images/screens/cal-month-colour.png" width="49%" alt="Cal: a month, colour">
 
 ## Cal: a week

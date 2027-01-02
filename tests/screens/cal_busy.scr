@@ -1,0 +1,67 @@
+gus-screen 1
+size 80 24
+cursor off
+text
+|  File  Edit  Event  View  Tools  Window  Help                                  |
+|-------------------------------------- sm -----------------------------------v--|
+|December 2026                                                                  ^|
+|Mon        Tue        Wed        Thu        Fri        Sat        Sun          :|
+|30          1  :.....  2  . ....  3          4          5          6           :|
+|           9 Team mee Ada's birt Fair       Fair                               :|
+|                      10 Review  Payday     +2 all day                         :|
+| 7  ::: ..  8  :.....  9  :..... 10    ..:. 11  : :. . 12         13           :|
+|Winter bre 9 Team mee 2 all day  2 all day  9 Standup                          :|
+|4 timed    9 Standup  9 Standup  3 timed    +3 timed                           :|
+|14  :      15         16    .... 17  .....  18   ..... 19  .....  20           :|
+|9 Conferen ..Conferen ..Conferen 22:15 Nigh ..Night tr 22 Party                :|
+|           2 timed                                                             :|
+|21  : .... 22  .....: 23  :..... 24  .::... 25         26         27           :|
+|9 Review   20 Concert 6 Swim     11:30 Earl Christmas                          :|
+|10 Intervi                                                                     :|
+|28  .: ... 29*  .. :. 30         31          1          2          3           :|
+|10 Dentist 8 Standup             New Year's                                    :|
+|12 Lunch   +2 timed              8 Inventor                                    :|
+|                                                                               :|
+|                                                                               :|
+|                                                                               :|
+|                                                                               v|
+| Enter Open  Ctrl+N New  d w m a View  t Today  2026-12-29  3 events  Saved     |
+attr
+|aabaaaaabaaaaaaaabaaabaaaaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|ccccccccccccccccccccccccccccccccccccccaaaacccccccccccccccccccccccccccccccccccdcc|
+|eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeef|
+|ggg........ggg........ggg........ggg........ggg........ggg........ggg..........h|
+|gg........ffeeeieeeeeeeeeeejeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeh|
+|..........fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffh|
+|..........fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffh|
+|feeeiiijeeeeeeeieeeeeeeeeeieeeeeeeeeejjeeieeeeeeijiejeeeeeeeeeeeeeeeeeeeeeeeeeeh|
+|fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffh|
+|fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffh|
+|eeeeijjjjjfeeeejjjjjjfeeeejjeeeeeeeeeeeeeejfeeeejeeeeeeeeeeeeeeejfeeeeeeeeeeeeeh|
+|fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffh|
+|fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffh|
+|eeeeijeeeeeeeeeeeeeeieeeeeieeeeeeeeeeeiieeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeh|
+|fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffh|
+|fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffh|
+|eeeeeijeeeekkkklkklmkfeeeeeeeeeeeeeeejjjjjjf.g........f.g........f.g........fffh|
+|fffffffffffkkkkkkkkkkfffffffffffffffffffffff..........f..........f..........fffh|
+|fffffffffffkkkkkkkkkkfffffffffffffffffffffff..........f..........f..........fffh|
+|fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffh|
+|fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffh|
+|fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffh|
+|ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|
+|abbbbbbaaaaaabbbbbbbaaaaabbbbbbbbaaaaaabbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+legend
+a mono=00 color=70
+b mono=00 color=74
+c mono=00 color=1f sg
+d mono=00 color=1f
+e mono=00 color=1e
+f mono=00 color=17
+g mono=00 color=03
+h mono=00 color=17 sg
+i mono=00 color=1e sg
+j mono=04 color=1e
+k mono=00 color=71
+l mono=04 color=71
+m mono=00 color=71 sg

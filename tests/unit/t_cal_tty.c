@@ -226,10 +226,238 @@ static void test_hours(void)
 }
 #endif
 
+/* ---- the month on a small screen ---- */
+
+#define DEC1 (TODAY - 28)       /* 2026-12-01, a Tuesday */
+
+/* A month with every case; a day of December from 1, minutes -1: all day. */
+typedef struct Busy {
+    i16 day, from, last, to;
+    const char *rule, *title;
+} Busy;
+static const Busy busy[] = {
+    { 1, 540, 1, 600, "FREQ=WEEKLY;COUNT=2", "Team meeting" },
+    { 2, -1, 2, -1, "", "Ada's birthday" },
+    { 2, 600, 2, 720, "", "Review" },           /* from edge to edge */
+    { 3, -1, 3, -1, "", "Fair" },
+    { 3, -1, 3, -1, "", "Payday" },
+    { 4, -1, 4, -1, "", "Fair" },
+    { 4, -1, 4, -1, "", "Holiday" },
+    { 4, -1, 4, -1, "", "Jubilee" },
+    { 7, -1, 7, -1, "", "Winter break" },
+    { 7, 540, 7, 570, "FREQ=DAILY;COUNT=5", "Standup" },
+    { 7, 600, 7, 660, "", "Call" },
+    { 7, 720, 7, 780, "", "Lunch" },
+    { 7, 840, 7, 930, "", "Dentist" },
+    { 9, -1, 9, -1, "", "Fair" },
+    { 9, -1, 9, -1, "", "Payday" },
+    { 10, -1, 10, -1, "", "Fair" },
+    { 10, -1, 10, -1, "", "Payday" },
+    { 10, 480, 10, 720, "", "Workshop" },
+    { 10, 1020, 10, 1020, "", "Call Alan" },
+    { 11, 570, 11, 660, "", "Interview" },      /* over the one before */
+    { 11, 690, 11, 750, "", "Early lunch" },
+    { 11, 960, 11, 1050, "", "Dentist" },
+    { 14, 540, 16, 720, "", "Conference" },
+    { 15, 600, 15, 660, "", "Call" },
+    { 15, 720, 15, 780, "", "Lunch" },
+    { 17, 1335, 18, 460, "", "Night train" },
+    { 19, 1320, 20, 0, "", "Party" },           /* to midnight */
+    { 21, 540, 21, 660, "", "Review" },
+    { 21, 600, 21, 720, "", "Interview" },
+    { 22, 1200, 22, 1230, "", "Concert" },
+    { 23, 360, 23, 420, "", "Swim" },
+    { 24, 690, 24, 750, "", "Early lunch" },
+    { 25, -1, 25, -1, "", "Christmas" },
+    { 28, 600, 28, 689, "", "Dentist" },        /* a minute less than full */
+    { 28, 720, 28, 810, "", "Lunch" },
+    { 29, 480, 29, 600, "", "Standup" },
+    { 29, 840, 29, 930, "", "Dentist" },
+    { 29, 1020, 29, 1020, "", "Call Alan" },
+    { 31, 480, 31, 1200, "", "Inventory" },
+    { 31, -1, 31, -1, "", "New Year's Eve" }
+};
+
+static void stamp(char *buf, i16 day, i16 min)
+{
+    gus_date_text(buf, DEC1 - 1 + day);
+    if (min >= 0)
+        gus_fmt(buf + 10, 8, " %02d:%02d", min / 60, min % 60);
+}
+
+static void write_busy(const char *path)
+{
+    char line[120], a[20], b[20];
+    OsFile f;
+    u16 i;
+
+    ca_write(path, ca_head, NULL);
+    f = os_open(path, OS_WR | OS_APPEND);
+    CHECK(f >= 0);
+    for (i = 0; i < GUS_COUNT(busy); i++) {
+        stamp(a, busy[i].day, busy[i].from);
+        stamp(b, busy[i].last, busy[i].to);
+        gus_fmt(line, sizeof line, "@%u\t%s\t%s\t%s\t\t\t\t\t\t%s\n", i + 1,
+                a, b, busy[i].rule, busy[i].title);
+        CHECK_EQ(os_write(f, line, (u16)strlen(line)), strlen(line));
+    }
+    os_close(f);
+}
+
+/* The levels of a day of December, "" if it has no strip. */
+static const char *strip(int day)
+{
+    static char buf[CL_STRIP + 1];
+    u8 level[CL_STRIP];
+    int k;
+
+    buf[0] = 0;
+    if (cl_strip(&cl_wins->g, (int)(DEC1 - 1 + day - cl_wins->g.first), level))
+        for (k = 0; k < CL_STRIP; k++) {
+            buf[k] = (char)('0' + level[k]);
+            buf[k + 1] = 0;
+        }
+    return buf;
+}
+
+/* A line of the cell of a day, as on the screen, without blanks at its end. */
+static const char *cell(int day, int line)
+{
+    static char buf[40];
+    const TuiWin *win = cl_wins->win;
+    int x, y, cw, ch, i, n = 0;
+    u8 c;
+
+    tui_update();
+    cl_cell(cl_wins, (int)(DEC1 - 1 + day - cl_wins->g.first), &x, &y, &cw,
+            &ch);
+    for (i = 0; i < cw && i < 39; i++) {
+        c = scr_cell(win->client.x0 + x + i, win->client.y0 + y + line)->ch;
+        buf[i] = (char)(c < 32 ? scr_sg_ascii[c] : c);
+        if (c != ' ')
+            n = i + 1;
+    }
+    buf[n] = 0;
+    return buf;
+}
+
+static void test_strip(void)
+{
+    ClGather *g;
+
+    write_busy("st.grf");
+    ca_tty("st.grf");
+    g = &cl_wins->g;
+    CHECK_STR(strip(1), "100000");
+    CHECK_STR(strip(8), "100000");      /* repeated: with the one below */
+    CHECK_STR(strip(2), "020000");      /* and nothing in its neighbours */
+    CHECK_STR(strip(3), "");            /* all day only */
+    CHECK_STR(strip(5), "");
+    CHECK_STR(strip(7), "111200");
+    CHECK_STR(strip(10), "220010");     /* one without a length */
+    CHECK_STR(strip(11), "121020");     /* three of them in the second */
+    CHECK_STR(strip(14), "122222");     /* over three days */
+    CHECK_STR(strip(15), "222222");
+    CHECK_STR(strip(16), "220000");
+    CHECK_STR(strip(17), "000002");     /* over midnight */
+    CHECK_STR(strip(18), "200000");
+    CHECK_STR(strip(19), "000002");
+    CHECK_STR(strip(20), "");           /* until 0:00 */
+    CHECK_STR(strip(21), "120000");     /* what two take counts once */
+    CHECK_STR(strip(22), "000001");     /* after 20:00 */
+    CHECK_STR(strip(23), "100000");     /* before 8:00 */
+    CHECK_STR(strip(24), "011000");     /* half an hour of each */
+    CHECK_STR(strip(28), "012000");     /* 89 and 90 minutes */
+    CHECK_STR(strip(31), "222222");
+    CHECK_EQ(g->busy, 0);
+    ca_end();
+}
+
+/* 80 x 24: the golden screens have all cases. 100 x 30: four lines. */
+static void test_small(void)
+{
+    write_busy("sm.grf");
+    ca_tty("sm.grf");
+    CHECK_STR(cell(29, 0), "29* #..#:.");       /* all of its ten columns */
+    CHECK_STR(cell(2, 1), "Ada's birt");        /* both fit */
+    CHECK_STR(cell(2, 2), "10 Review");
+    CHECK_STR(cell(3, 2), "Payday");
+    CHECK_STR(cell(4, 0), " 4");
+    CHECK_STR(cell(4, 1), "Fair");
+    CHECK_STR(cell(4, 2), "+2 all day");
+    CHECK_STR(cell(7, 1), "Winter bre");        /* one and four */
+    CHECK_STR(cell(7, 2), "4 timed");
+    CHECK_STR(cell(9, 1), "2 all day");         /* two and one */
+    CHECK_STR(cell(9, 2), "9 Standup");
+    CHECK_STR(cell(10, 1), "2 all day");        /* two and three */
+    CHECK_STR(cell(10, 2), "3 timed");
+    CHECK_STR(cell(11, 1), "9 Standup");        /* four with a time */
+    CHECK_STR(cell(11, 2), "+3 timed");
+    CHECK_STR(cell(15, 1), "..Conferen");       /* all of this day, and two */
+    CHECK_STR(cell(15, 2), "2 timed");
+    gold("cal_busy_vt100");
+    ca_end();
+
+    CHECK(tk_open_tty("xterm", 80, 24, 0));
+    ca_begin("sm.grf");
+    gold("cal_busy");
+    ca_end();
+
+    CHECK(tk_open_mem(100, 30));
+    ca_begin("sm.grf");
+    CHECK_STR(cell(29, 0), "29* #..#:.");
+    CHECK_STR(cell(7, 1), "Winter break");
+    CHECK_STR(cell(7, 2), "9 Standup");
+    CHECK_STR(cell(7, 3), "10 Call");
+    CHECK_STR(cell(7, 4), "+2 timed");
+    CHECK_STR(cell(10, 1), "2 all day");
+    CHECK_STR(cell(10, 2), "8 Workshop");
+    CHECK_STR(cell(10, 4), "17 Call Alan");
+    CHECK_STR(cell(11, 2), "9:30 Intervie");
+    CHECK_STR(cell(11, 4), "16 Dentist");       /* four lines, four events */
+    CHECK_STR(cell(4, 3), "Jubilee");
+    ca_end();
+
+    /* One line under the number. */
+    CHECK(tk_open_mem(80, 17));
+    ca_begin("sm.grf");
+    CHECK_STR(cell(2, 0), " 2  .#....");
+    CHECK_STR(cell(2, 1), "2 events");
+    CHECK_STR(cell(4, 1), "3 all day");
+    CHECK_STR(cell(11, 1), "4 timed");
+    CHECK_STR(cell(22, 1), "20 Concert");
+    ca_end();
+}
+
+/* From 120 x 40 on there is no strip, and the events are shown as they come. */
+static void test_large(void)
+{
+    static const struct {
+        u8 cols, rows, brief;
+    } size[] = {
+        { 132, 43, 0 }, { 120, 40, 0 }, { 119, 40, 1 }, { 120, 39, 1 }
+    };
+    u16 i;
+
+    for (i = 0; i < GUS_COUNT(size); i++) {
+        write_busy("lg.grf");
+        CHECK(tk_open_mem(size[i].cols, size[i].rows));
+        ca_begin("lg.grf");
+        CHECK_STR(cell(28, 0), size[i].brief ? "28  .:#..." : "28");
+        CHECK_STR(cell(28, 1), "10 Dentist");
+        CHECK_STR(cell(7, 1), "Winter break");
+        CHECK_STR(cell(7, 2), "9 Standup");
+        ca_end();
+    }
+}
+
 int main(int argc, char **argv)
 {
     ca_main(argc, argv);
     GT_RUN(test_views);
+    GT_RUN(test_strip);
+    GT_RUN(test_small);
+    GT_RUN(test_large);
     GT_RUN(test_dialogs);
     GT_RUN(test_people);
     GT_RUN(test_export);
