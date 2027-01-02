@@ -160,6 +160,11 @@ void tui_key_name(u16 key, char *buf, u16 size);
                                  * it does where there is no Alt: a window that
                                  * needs Esc itself at once returns 1 */
 #define TUI_EV_PEERS 10         /* colleagues in a shared document: docpres.h */
+#define TUI_EV_SCROLL 11        /* the wheel, or a click on the scroll bar at the
+                                 * right: (i16)key lines on, or back if it is
+                                 * negative; the pointer is at x, y. 1: the view
+                                 * went there and the cursor stayed. 0: lists
+                                 * and the like get TUI_EV_MOUSE, or keys */
 #define TUI_EV_CHAR 7           /* a key that maps to no command and is a
                                  * printable character: key holds it */
 
@@ -171,8 +176,9 @@ typedef struct TuiEvent {
 } TuiEvent;
 /* In lists a click selects a row and a double click opens it; a single one
  * chooses only where the list is there for nothing else (tui_pick(), the
- * programs on the home window). With SM_PRESS: 1 if it is the second of a
- * double click in this row of the screen. */
+ * programs on the home window). With SM_PRESS, and until the next one: not 0 if
+ * it is the second of a double click in this row of the screen, 2 if that was at
+ * the same place in the row (or a column beside it). */
 #define TUI_TWICE_MS 500
 extern u8 tui_twice;
 
@@ -464,7 +470,15 @@ void tui_status_msgf(const char *fmt, ...);
 /* After a message that nobody has asked for, such as a reminder: it stays for
  * two seconds even if the user goes on typing. */
 void tui_status_hold(void);
-/* The same for one that he must not miss, such as that somebody has overwritten
+/* After a message that is to be read, such as a reminder: it stays until a key
+ * comes after two seconds at least, and after a pause in the typing. The key does
+ * what it always does. tui_stays tells what became of the message. */
+void tui_status_stay(void);
+extern u8 tui_stays;
+#define TUI_STAY_OFF 0          /* another one has taken its place */
+#define TUI_STAY_ON 1
+#define TUI_STAY_READ 2
+/* As tui_status_hold() for one that he must not miss, such as that somebody has overwritten
  * what he wrote: bold, in the colours of an error. It opens no box. */
 void tui_status_loud(void);
 /* Something about the place of the cursor, such as a comment or the name of a

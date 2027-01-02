@@ -632,6 +632,78 @@ static void test_mouse(void)
     tk_close();
 }
 
+/* A view that scrolls by itself gets no keys from the wheel and the scroll bar,
+ * and the bar of a window that fills the screen has both its arrows (UX2-141,
+ * UX2-142). */
+static void test_wheel(void)
+{
+    TuiWin *a;
+
+    CHECK(tk_open_mem(80, 25));
+    a = tk_pane(0, 0, 1, 40, 12, TW_DOC);
+    panes[0].eat = TUI_EV_SCROLL;
+    tui_win_vscroll(a, 50, 100);
+    tui_update();
+    tk_mouse(SM_WHEEL_DOWN, 0, 5, 5);
+    tk_drain();
+    CHECK(panes[0].lines == 3 && panes[0].mx == 4 && panes[0].my == 3);
+    tk_mouse(SM_WHEEL_UP, 0, 5, 5);
+    tk_drain();
+    CHECK_EQ(panes[0].lines, 0);
+    tk_mouse(SM_PRESS, 1, 39, 2);
+    tk_drain();
+    CHECK_EQ(panes[0].lines, -1);
+    tk_mouse(SM_PRESS, 1, 39, 10);
+    tk_drain();
+    CHECK_EQ(panes[0].lines, -1 + 9);
+    CHECK(panes[0].keys == 0 && panes[0].mice == 0);
+    panes[0].lines = 0;
+    tui_cmd(CMD_WINDOW_ZOOM, NULL);
+    tk_drain();
+    CHECK(a->flags & TW_ZOOMED);
+    tk_mouse(SM_PRESS, 1, 79, a->client.y1 - 1);
+    tk_drain();
+    CHECK_EQ(panes[0].lines, 1);
+    panes[0].eat = 0;
+    tk_mouse(SM_PRESS, 1, 79, a->client.y1 - 1);
+    tk_drain();
+    CHECK(panes[0].keys == 1 && panes[0].last == SK_DOWN);
+    CHECK(tui_modal() == NULL);
+    tk_close();
+}
+
+static u32 press_at;
+
+static u32 press_clock(void)
+{
+    return press_at;
+}
+
+static int twice(u32 later, int x, int y)
+{
+    press_at += later;
+    tk_mouse(SM_PRESS, 1, x, y);
+    tk_mouse(SM_RELEASE, 1, x, y);
+    tk_drain();
+    return tui_twice;
+}
+
+static void test_twice(void)
+{
+    CHECK(tk_open_mem(80, 25));
+    tk_pane(0, 0, 1, 40, 12, TW_DOC);
+    tui_press_clock = press_clock;
+    press_at = 100000;
+    CHECK_EQ(twice(0, 5, 5), 0);
+    CHECK_EQ(twice(100, 6, 5), 2);      /* a hand is not that steady */
+    CHECK_EQ(twice(100, 6, 5), 0);      /* the third begins anew */
+    CHECK_EQ(twice(100, 20, 5), 1);     /* enough for a line of a list */
+    CHECK_EQ(twice(5000, 20, 5), 0);
+    CHECK_EQ(twice(100, 20, 6), 0);
+    tui_press_clock = os_ticks;
+    tk_close();
+}
+
 /* ---- what the titles say (UX-066, OWN-10) ---- */
 
 static const char *fit(const TuiWin *w, int max)
@@ -739,6 +811,8 @@ int main(int argc, char **argv)
     GT_RUN(test_bars);
     GT_RUN(test_resize);
     GT_RUN(test_mouse);
+    GT_RUN(test_wheel);
+    GT_RUN(test_twice);
     tk_end();
     return GT_END();
 }

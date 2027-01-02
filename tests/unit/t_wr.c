@@ -598,6 +598,13 @@ static int row_of(const char *s)
     return 0;
 }
 
+static u32 slow_clock(void)
+{
+    static u32 at;
+
+    return at += 1000;          /* no two clicks are a double click */
+}
+
 /* Show Marks: tags are cells of the line, and nothing of the document. */
 static void test_marks(void)
 {
@@ -643,6 +650,7 @@ static void test_marks(void)
     ed_goto(v, 12);
     CHECK_EQ(v->cx, 1);
     /* A click on a tag goes to what is behind it. */
+    tui_press_clock = slow_clock;
     for (i = 0; i < 9; i++) {
         static const u8 want[9] = { 0, 1, 2, 2, 3, 4, 5, 6, 6 };
 
@@ -651,6 +659,7 @@ static void test_marks(void)
         wt_drain();
         CHECK_EQ(ed_pos(v), want[i]);
     }
+    tui_press_clock = os_ticks;
     /* A letter typed at the end of the word is in front of the tag, one behind
      * it makes none; plain in the middle is a tag each. */
     ed_goto(v, 6);

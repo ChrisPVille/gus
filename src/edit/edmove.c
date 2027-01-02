@@ -192,12 +192,56 @@ int ed_move_command(EdView *v, u16 cmd)
     return GE_OK;
 }
 
-void ed_mouse(EdView *v, const TuiEvent *ev)
+/* The view goes n lines on. The cursor stays in the text, and so may leave the
+ * screen until it is moved or something is typed. The bar tells of the view then. */
+static void wheel(EdView *v, int n)
+{
+    if (ed_scroll(v, n) == 0)
+        return;
+    ed_locate(v);
+    tui_win_vscroll(v->w, v->cy >= 0 ? v->cur : v->row[v->h].flags & ER_NONE
+                    ? ed_last(v) : v->row[0].pos, ed_last(v));
+}
+
+/* The word at pos, or in what stands for a word there: a cell, a line. 0: there
+ * is none, but a blank or the text of an object. */
+static int word_at(EdView *v, u32 pos, u32 *from, u32 *to)
+{
+    const u16 pattr = tx_para_attr(v->t, pos);
+    u32 a = tx_para_start(v->t, pos), b = tx_para_end(v->t, pos);
+    u8 ch = ' ';
+
+    if (ed_tall(v, pattr) >= ED_DEF ||
+        (ed_tall(v, pattr) == ED_ROW && !ed_cell(v, pos, &a, &b)) || pos >= b)
+        return 0;
+    (void)tx_read(v->t, pos, &ch, 1);
+    if (ch <= ' ')
+        return 0;
+    *from = GUS_MAX(tx_word_start(v->t, pos), a);
+    *to = GUS_MIN(tx_word_next(v->t, pos), b);
+    for (; *to > pos + 1; --*to) {      /* without the blanks behind it */
+        (void)tx_read(v->t, *to - 1, &ch, 1);
+        if (ch > ' ')
+            break;
+    }
+    return 1;
+}
+
+int ed_mouse(EdView *v, const TuiEvent *ev)
 {
     int y = ev->y - v->y, x = ev->x - v->x;
+    u32 from, to;
 
     if (v->row == NULL)
-        return;
+        return 1;
+    if (ev->type == TUI_EV_SCROLL) {
+        wheel(v, (i16)ev->key);
+        return 1;
+    }
+    if (ev->mouse == SM_RELEASE)
+        return 1;
+    if ((ev->mouse != SM_PRESS && ev->mouse != SM_MOVE) || ev->button != 1)
+        return 0;
     ed_fix(v);
     if (ev->mouse == SM_MOVE) {
         if (y < 0)
@@ -211,4 +255,10 @@ void ed_mouse(EdView *v, const TuiEvent *ev)
         v->extend = 0;
     to_row(v, y, 1, ev->mouse == SM_MOVE || v->extend);
     v->goal = -1;
+    /* A double click selects the word; dragged on, it is the least there is. */
+    if (tui_twice == 2 &&
+        word_at(v, ev->mouse == SM_PRESS ? v->cur : v->anchor, &from, &to) &&
+        (ev->mouse == SM_PRESS || (v->cur >= from && v->cur < to)))
+        ed_select(v, from, to);
+    return 1;
 }

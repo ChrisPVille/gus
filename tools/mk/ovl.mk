@@ -6,7 +6,7 @@
 # resources (gr_*.c) are sections, too: src/tui/tui_grc.h.
 #
 # MODULE_h and MODULE_w are the parts of a module that tools/mk/ovl.hot lists under
-# these names: _h what every key needs, _w what only some do. The rest goes where
+# these names: _h what every key needs, _w what only some do, _r what is rare. The rest goes where
 # MODULE is named here, or lies in the resident part.
 
 #
@@ -40,7 +40,7 @@ OVL := \
 	tui_dlg+tui_ctl+tui_std+tui_ahead+gr_dialogs+gr_dialogs_m tui_file+tui_exp tui_help+tui_hlp tui_pal tui_date tui_grid tui_hmenu \
 	tui_lin+tui_lindl+scr_lin appacc+appaccal appaccch appaccli appman+appmanb appabout appkeys \
 	memswap+os_xmem_dos \
-	apptell \
+	apptell+appremind_r+tui_stat_r+tui_win_r+edmove_r \
 	gusdoc+docjrnl+doclock+doclock_dos docsave docxf doclink doclink_h+docxf_h+gusdoc_h+docjrnl_h+docsync_h docpres_h doclink_w+docxf_w+docsync_w$(AT_END) docsync docmerge docmend+appdoc docstray+apptitdo appunsav appshare appprint apptake dochist txdoc+txdir \
 	tui_edge+apppeers_h+edpeer_h capeer_h capeer_w+capeer+caplace recpeer_h+recpeer+recplace \
 	lkmsg docrem_h+lkclient_h+appremote_h+lkframe+docpres+apppeers+edpeer+txplace docrem+lkclient+appremote+apppeople \

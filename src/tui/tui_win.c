@@ -921,13 +921,24 @@ static int send_mouse(TuiWin *w, const ScrEvent *ev)
     if (w->cls->event == NULL)
         return 0;
     memset(&e, 0, sizeof e);
-    e.type = TUI_EV_MOUSE;
+    e.type = ev->type == TUI_EV_SCROLL ? TUI_EV_SCROLL : TUI_EV_MOUSE;
     e.mouse = ev->mouse;
     e.button = ev->button;
     e.key = ev->key;
     e.x = (i16)(ev->x - w->client.x0);
     e.y = (i16)(ev->y - w->client.y0);
     return w->cls->event(w, &e);
+}
+
+/* The view is to go n lines on and leave the cursor where it is. 0: the class
+ * does not do that. */
+static int send_scroll(TuiWin *w, const ScrEvent *ev, int n)
+{
+    ScrEvent e = *ev;
+
+    e.type = TUI_EV_SCROLL;
+    e.key = (u16)n;
+    return send_mouse(w, &e);
 }
 
 /* Key for a click on cell i of a scroll bar of n cells; 0 = none. */
@@ -943,12 +954,13 @@ static u16 bar_key(int i, int n, int at, u16 back, u16 on, u16 page_back,
     return (u16)(i <= at ? page_back : i > at + 1 ? page_on : 0);
 }
 
-/* The left button went down on the border of the active window. */
+/* The left button went down on the border of the active window. One that fills the
+ * screen has no corner to size it: the arrow of the scroll bar is there. */
 static void click_border(TuiWin *w, const ScrEvent *ev)
 {
     int right = ev->x == w->x + w->w - 1;
     int bottom = ev->y == w->y + w->h - 1;
-    int fixed = w->flags & TW_ZOOMED;
+    int fixed = w->flags & TW_ZOOMED, n;
     u16 key = 0;
 
     if (ev->y == w->y) {
@@ -956,12 +968,16 @@ static void click_border(TuiWin *w, const ScrEvent *ev)
             set_zoom(w, !fixed);
         else if ((w->flags & TW_MOVABLE) && !fixed)
             drag(w, 0, ev);
-    } else if (right && bottom) {
-        if ((w->flags & TW_SIZABLE) && !fixed)
+    } else if (right && bottom && !fixed) {
+        if (w->flags & TW_SIZABLE)
             drag(w, 1, ev);
-    } else if (right && (w->flags & TW_VSCROLL)) {
+    } else if (right && (w->flags & TW_VSCROLL) && ev->y < w->client.y1) {
         key = bar_key(ev->y - w->client.y0, tui_win_height(w), w->vthumb,
                       SK_UP, SK_DOWN, SK_PGUP, SK_PGDN);
+        n = key == SK_UP || key == SK_DOWN ? 1
+            : GUS_MAX(tui_win_height(w) - 1, 1);
+        if (key && send_scroll(w, ev, key == SK_UP || key == SK_PGUP ? -n : n))
+            return;
     } else if (bottom && (w->flags & TW_HSCROLL)) {
         key = bar_key(ev->x - w->client.x0, tui_win_width(w), w->hthumb,
                       SK_LEFT, SK_RIGHT, 0, 0);
@@ -975,21 +991,24 @@ u32 (*tui_press_clock)(void) = os_ticks;
 
 /* Sets it. Who shows lists asks for it: a click selects a row, and only two
  * open it. */
-static void press_time(int y)
+static void press_time(int x, int y)
 {
     static u32 at;
-    static i16 row;
+    static i16 col, row;
     const u32 now = tui_press_clock();
 
     tui_twice = (u8)(y == row && at != 0 && now + 1 - at <= TUI_TWICE_MS);
+    if (tui_twice && x - col <= 1 && col - x <= 1)
+        tui_twice = 2;
+    col = (i16)x;
     at = tui_twice ? 0 : now | 1;       /* 0 is none; may be 1 ms ahead */
     row = (i16)y;
 }
 
 /* CONTRACT NOTE: moves and releases go to the active window wherever the
  * pointer is, so that a selection can be dragged out of the window: client
- * coordinates may lie outside it. A wheel the class ignores becomes three
- * presses of an arrow key. */
+ * coordinates may lie outside it. The wheel is TUI_EV_SCROLL, or else a mouse
+ * event, or else three presses of an arrow key. */
 void tui_win_mouse(const ScrEvent *ev)
 {
     TuiWin *w;
@@ -1005,7 +1024,7 @@ void tui_win_mouse(const ScrEvent *ev)
     if (w == NULL || (w->flags & TWI_PASSIVE))
         return;
     if (ev->mouse == SM_PRESS) {
-        press_time(ev->y);
+        press_time(ev->x, ev->y);
         if (w != active)
             tui_win_activate(w);
         at.x0 = ev->x;
@@ -1019,7 +1038,8 @@ void tui_win_mouse(const ScrEvent *ev)
             click_border(w, ev);
         return;
     }
-    if (!send_mouse(w, ev) && w == active)
+    if (!send_scroll(w, ev, ev->mouse == SM_WHEEL_UP ? -3 : 3) &&
+        !send_mouse(w, ev) && w == active)
         for (i = 0; i < 3; i++)
             tui_key((u16)(ev->mouse == SM_WHEEL_UP ? SK_UP : SK_DOWN));
 }

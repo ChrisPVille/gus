@@ -45,7 +45,7 @@ Key names in the examples are those of today. Package A will change some of them
 Two details follow from rule 2:
 
 - A message goes with the next key, but the fields are drawn again only when the typing pauses (0.3 s). So the key itself costs no more than now, and a message is not gone before it was seen.
-- A message that nobody asked for (a reminder, a finished print job) stays at least 2 seconds, even if the user is typing. Today the next letter removes it.
+- A message that nobody asked for (a reminder, a finished print job) stays at least 2 seconds, even if the user is typing. Today the next letter removes it. (Since the second UX review a reminder stays until it can have been read: until a key that comes after those 2 seconds and after a pause in the typing.)
 
 ## 2. What there is today
 

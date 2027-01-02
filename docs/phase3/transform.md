@@ -496,7 +496,7 @@ Settled by reading and by the random pairs of `t_caxf.c` (step 7).
 - **`ca_st_permute` does not change formula code.** It copies the bytes: the
   references keep their distances.
 - **Property keys without addresses**: `header`, `footer`, `page`, `lines`,
-  `protect`, `link`, `freeze`, `calc`, `history`. With addresses: `print`,
+  `protect`, `link`, `freeze`, `calc`, `history`, `filterend`. With addresses: `print`,
   `titles`, `filter`, and the numbered ones `chart`, `note`, `valid`, `cond`,
   `sift`, `group`, `cross`, `whatif`, `query`, `hide` and `fold`.
 - **Formula code is the same bytes on all targets, within one edition**: 1.6.2,

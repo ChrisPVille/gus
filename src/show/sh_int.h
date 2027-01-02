@@ -252,6 +252,7 @@ typedef struct ShWin {
     u16 row;                    /* titles being painted again */
     ShDraw draw;                /* the slide, in idle time */
     u16 told;                   /* linear mode: 1 + the slide it was told */
+    u8 blank;                   /* the last line says how to begin */
     u8 source;                  /* the outline has the words of objects */
 } ShWin;
 

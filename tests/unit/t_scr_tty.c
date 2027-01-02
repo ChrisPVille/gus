@@ -16,6 +16,8 @@
 #define DOCA SCR_ATTR(SC_PAIR(SC_LGRAY, SC_BLUE), 0)
 #define LINK SCR_ATTR(SC_PAIR(SC_LGREEN, SC_BLACK), SCR_UNDER | SCR_BOLD)
 
+#define LINE SCR_ATTR(SC_PAIR(SC_LGRAY, SC_BLACK) | SC_UNDER, SCR_UNDER)
+
 static const char *const tiers[] = {
     "vt100", "vt102", "vt220", "ansi", "xterm", "linear"
 };
@@ -225,7 +227,8 @@ static void edit_row(int x, int y, int ins, ScrAttr a)
 
 static void random_step(void)
 {
-    static const ScrAttr attrs[] = { DEF, DEF, DEF, BAR, HOT, DOCA, LINK };
+    static const ScrAttr attrs[] = { DEF, DEF, DEF, BAR, HOT, DOCA, LINK,
+                                     LINE };
     static const char words[] = "It was a bright cold day in April, and the "
         "clocks were striking thirteen. 0123456789 ~~~ ___ ";
     ScrAttr a = attrs[rnd(GUS_COUNT(attrs))];
@@ -361,6 +364,33 @@ static void test_tiers(void)
             tt_close();
         }
     }
+}
+
+/* Underlined text has a line under it on an xterm, in its colours (UX2-036). */
+static void test_under(void)
+{
+    const ScrCell *c;
+
+    tier = "xterm";
+    if (!tt_open(tier, 80, 24)) {
+        CHECK(0);
+        return;
+    }
+    scr_puts(0, 3, "ab", DOCA);
+    scr_puts(2, 3, "under line", LINE);
+    scr_puts(12, 3, "cd", DOCA);
+    show("under");
+    c = vterm_cell(&tt_vt, 0, 3);
+    CHECK_EQ(c[0].mono & SCR_UNDER, 0);
+    CHECK_EQ(c[2].mono & SCR_UNDER, SCR_UNDER);
+    CHECK_EQ(c[7].mono & SCR_UNDER, SCR_UNDER);
+    CHECK_EQ(c[2].color, SC_PAIR(SC_LGRAY, SC_BLACK));
+    CHECK_EQ(c[12].mono & SCR_UNDER, 0);
+    scr_recolor(4, 3, 3, 1, DOCA);
+    show("not any more");
+    CHECK_EQ(vterm_cell(&tt_vt, 5, 3)->mono & SCR_UNDER, 0);
+    CHECK(scr_caps()->seqs & SQ_UNDER);
+    tt_close();
 }
 
 /* With colours a solid block is a blank in reverse, and what follows it is not
@@ -620,6 +650,7 @@ int main(int argc, char **argv)
     GT_RUN(test_types);
     GT_RUN(test_tiers);
     GT_RUN(test_tall);
+    GT_RUN(test_under);
     GT_RUN(test_solid);
     GT_RUN(test_bold_blank);
     GT_RUN(test_budgets);

@@ -69,11 +69,11 @@ static const u8 roles[TR_COUNT][4] = {
     /* PRESENCE_AT */ { U | B, P(0, 2), P(0, 2), P(15, 0) }
 };
 
-/* Colours of italic, underlined and typewriter text. Cyan and green cannot
- * be read on the light blue of Konsole, so they are on black. */
+/* Colours of italic, underlined and typewriter text. Only grey, white and yellow
+ * can be read on the light blue of Konsole, so the others are on black. */
 static const u8 text_fg[4][3] = {
     { 0, 0, 0 },
-    { P(14, 1), P(14, 1), P(10, 0) },
+    { P(14, 1), P(7, 0), P(10, 0) },
     { P(11, 0), P(14, 0), P(10, 0) },
     { P(15, 0), P(15, 0), P(7, 0) }
 };
@@ -140,6 +140,10 @@ ScrAttr tui_text_attr(int flags)
         color = SCR_ATTR_COLOR(tui_attr(TR_TEXT_SEL));
         mono |= SCR_REVERSE;
     }
+#ifndef GUS_DOS
+    if ((flags & TUI_TA_UNDER) && (scr_caps()->seqs & SQ_UNDER))
+        color |= SC_UNDER;
+#endif
     return SCR_ATTR(color, mono);
 }
 

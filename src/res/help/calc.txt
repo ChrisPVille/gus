@@ -32,6 +32,8 @@ THE WINDOW
 
 The first line shows the cell and what was typed into it; in the sheet you see the result. At the right of the status line are the cell, the sheet, and what your keys do: READY moves, SELECT selects, ENTER and EDIT type, POINT chooses a cell for a formula. The last word is Changed, Saving or Saved. If cells are selected you see how many rows and columns they are and the sum of their numbers, and Calculating while formulas are being calculated. You need not wait for the calculation.
 
+With the mouse, a click goes to a cell, dragging selects, and a double click edits the cell, like F2. The wheel and the scroll bar at the right move what you see and leave the cursor where it is.
+
 SHEETS
 
 @for calc.sheet.new calc.sheet.rename calc.sheet.delete calc.sheet.left calc.sheet.right calc.sheet.next calc.sheet.prev calc.sheet.list calc.freeze
@@ -172,7 +174,7 @@ Slides show charts, too: see [[show.charts|Charts on Slides]].
 
 @topic calc.filter Filters
 @for calc.filter calc.filter.column DLG_CA_FILTER
-A filter shows some rows of a list and hides the others. The list is what is around the cursor, up to an empty row and an empty column; its first row has the titles. Go to a cell in the column that decides and choose Filter, By This Column in the Data menu: equal to, contains, greater than, between, of the largest, empty and so on. More columns can have conditions; a row shows if it passes all of them. All Rows takes the condition of the column away, Filter that of all.
+A filter shows some rows of a list and hides the others. The list is what is around the cursor, up to an empty row and an empty column; its first row has the titles. To say yourself what the list is, select it first, for instance without the row of totals below it. Go to a cell in the column that decides and choose Filter, By This Column in the Data menu: equal to, contains, greater than, between, of the largest, empty and so on. More columns can have conditions; a row shows if it passes all of them. All Rows takes the condition of the column away, Filter that of all.
 
 The numbers of the rows have gaps where some are hidden. Hidden rows keep their values and stay in the file. Copying, printing, charts, Find and the export to CSV leave them out, and so does SUBTOTAL, but not SUM. Cut and Delete take all of the selection.
 

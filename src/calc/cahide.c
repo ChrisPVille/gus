@@ -209,6 +209,11 @@ u16 ca_rows_shown(const CaSheet *s, u16 r0, u16 r1)
 
 /* ================= filters ================= */
 
+/* Property of the sheet: the rows below the list are none of it. */
+static const char exact[] = "filterend";
+
+static int row_filled(CaStore *st, const FmRange *in, u16 row);
+
 int ca_filter_get(CaBook *b, u8 sheet, FmRange *r)
 {
     const char *v = ca_prop(b, sheet, "filter");
@@ -245,6 +250,7 @@ void ca_filter_off(CaEdit *e, u8 sheet)
         ca_rule_put(e, CR_SIFT, sheet, q->no, NULL);
     ca_hide_put(e, sheet, 0, none);
     ca_set_prop(e, sheet, "filter", NULL);
+    ca_set_prop(e, sheet, exact, NULL);
     mem_pfree(none);
 }
 
@@ -294,6 +300,13 @@ static int row_filled(CaStore *st, const FmRange *in, u16 row)
     return ca_st_next(st, &r, &at, CA_FILLED, &flags);
 }
 
+void ca_filter_exact(CaEdit *e, const FmRange *r)
+{
+    if (e->rc == GE_OK && r->r1 < FM_ROWS - 1 &&
+        row_filled(&ca_sheet(e->b, r->sheet)->st, r, (u16)(r->r1 + 1)))
+        ca_set_prop(e, r->sheet, exact, "1");
+}
+
 void ca_filter_apply(CaEdit *e, u8 sheet)
 {
     CaBook *b = e->b;
@@ -307,9 +320,10 @@ void ca_filter_apply(CaEdit *e, u8 sheet)
 
     if (e->rc != GE_OK || !ca_filter_get(b, sheet, &r))
         return;
-    /* Rows that were added below belong to it. */
+    /* Rows that were added below belong to it, unless there were some that the
+     * user left out. */
     end = r.r1;
-    while (r.r1 < FM_ROWS - 1 && row_filled(&s->st, &r, (u16)(r.r1 + 1)))
+    while (ca_prop(b, sheet, exact) == NULL && r.r1 < FM_ROWS - 1 && row_filled(&s->st, &r, (u16)(r.r1 + 1)))
         r.r1++;
     if (r.r1 != end) {
         put_range(e, &r);

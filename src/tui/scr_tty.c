@@ -44,6 +44,7 @@ typedef struct TermType {
 #define SEQ_VT2 (SQ_REGION | SQ_ERASE)
 #define SEQ_ANSI (SQ_ERASE | SQ_REPEAT)
 #define SEQ_XTERM (SQ_REGION | SQ_ERASE | SQ_REPEAT)
+#define SQ_COLOR (SQ_ASK | SQ_UNDER)
 
 static const TermType types[] = {
     { "vt102", 0, 0, 1, 1, 1, 0, 0, SEQ_VT },
@@ -53,10 +54,10 @@ static const TermType types[] = {
     { "vt4", 1, 0, 1, 1, 1, 1, 0, SEQ_VT2 | SQ_DEC },
     { "vt5", 1, 0, 1, 1, 1, 1, 0, SEQ_VT2 | SQ_DEC },
     { "ansi", 1, 8, 1, 1, 1, 0, 0, SEQ_ANSI | SQ_ASK },
-    { "xterm", 2, 16, 1, 1, 1, 1, 1, SEQ_XTERM | SQ_ASK },
-    { "screen", 2, 16, 1, 1, 1, 1, 1, SEQ_VT | SQ_ASK },
-    { "tmux", 2, 16, 1, 1, 1, 1, 1, SEQ_VT | SQ_ASK },
-    { "rxvt", 2, 16, 1, 1, 1, 1, 1, SEQ_VT | SQ_ASK },
+    { "xterm", 2, 16, 1, 1, 1, 1, 1, SEQ_XTERM | SQ_COLOR },
+    { "screen", 2, 16, 1, 1, 1, 1, 1, SEQ_VT | SQ_COLOR },
+    { "tmux", 2, 16, 1, 1, 1, 1, 1, SEQ_VT | SQ_COLOR },
+    { "rxvt", 2, 16, 1, 1, 1, 1, 1, SEQ_VT | SQ_COLOR },
     { "linux", 2, 16, 1, 1, 1, 1, 0, SEQ_VT2 | SQ_ASK },
     { "linear", 0, 0, 0, 0, 0, 0, 0, SQ_ASK }
 };
@@ -472,11 +473,13 @@ static void set_attr(const ScrCell *c, int mark)
     } else {
         color = (u8)(c->color & 0x7F);
         if (c->ch == ' ' && !(cur_flags & (SCR_REVERSE | SCR_UNDER)) &&
-            !((color ^ cur_color) & 0x70))
+            !((c->color ^ cur_color) & 0xF0))
             return;
         cur_raw = c->color;
+        if (c->color & SC_UNDER)
+            flags = SCR_UNDER;
         if (tc.colors == 8 && (color & 8)) {
-            flags = SCR_BOLD;
+            flags |= SCR_BOLD;
             color &= 0x77;
         }
         if (c->ch == SG_BLOCK) {

@@ -204,6 +204,7 @@ string STR_WR_PREV "Preview %s: page %u"
 string STR_WR_PREV_OF "Preview %s: page %u of %u"
 string STR_WR_PREV_WAIT "Laying out the page ..."
 string STR_WR_PREV_FAILED "There is not enough memory to show the page."
+string STR_WR_PREV_HINT "~%s~ Help  ~%s~ Next  ~%s~ Previous  ~Arrows~ Move  ~Esc~ Back"
 string STR_WR_CANNOT_PREVIEW "show the preview"
 string STR_WR_LAST_PAGE "!Already at the end"
 

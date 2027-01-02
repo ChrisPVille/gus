@@ -90,6 +90,8 @@ static int filter(CaWin *w)
         return GE_RANGE;
     ca_begin(&e, w->d->doc);
     ca_filter_on(&e, &r);
+    if (w->sel)
+        ca_filter_exact(&e, &r);
     tui_status_msg(tui_str(STR_CA_FILTER_ON));
     return ca_changed_rc(w, ca_end(&e));
 }
@@ -221,6 +223,8 @@ static int by_column(CaWin *w)
         w->col > c.r.c1) {
         (void)list_here(w, &c.r);
         ca_filter_on(&e, &c.r);
+        if (w->sel)
+            ca_filter_exact(&e, &c.r);
     }
     ca_filter_column(&e, w->sheet, (u8)w->col,
                      id == IDOK && strcmp(c.text, "op=any") != 0 ? c.text
@@ -268,7 +272,7 @@ static int sub_proc(TuiDlg *d, int msg, int id, void *ctx)
     tui_dlg_get_text(d, ID_CA_S_KEY, buf, sizeof buf);
     c = strlen(buf) > 2 ? -1 : ca_column_of(buf);
     if (c < s->r.c0 || c > s->r.c1) {
-        ca_refuse(STR_CA_BAD_KEY);
+        ca_bad_key(3);
         tui_dlg_focus(d, ID_CA_S_KEY);
         return 1;
     }

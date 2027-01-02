@@ -88,6 +88,27 @@ static void test_apart(void)
     }
 }
 
+/* Underlined is not italic in the colours, nor in bold (UX2-036); on a serial
+ * terminal that can underline in colour it is a line as well. */
+static void test_under(void)
+{
+    u16 t;
+    int b;
+    u8 under, italic;
+
+    for (t = 0; t < 2; t++) {
+        tui_theme_set(themes[t]);
+        for (b = 0; b <= TUI_TA_BOLD; b += TUI_TA_BOLD) {
+            under = SCR_ATTR_COLOR(tui_text_attr(TUI_TA_UNDER | b));
+            italic = SCR_ATTR_COLOR(tui_text_attr(TUI_TA_ITALIC | b));
+            CHECK(under != italic);
+            CHECK(under != SCR_ATTR_COLOR(tui_text_attr(b)));
+            CHECK(italic != SCR_ATTR_COLOR(tui_text_attr(b)));
+            CHECK(!(under & SC_UNDER));
+        }
+    }
+}
+
 int main(int argc, char **argv)
 {
     tk_main(argc, argv);
@@ -96,6 +117,7 @@ int main(int argc, char **argv)
     GT_RUN(test_roles);
     GT_RUN(test_text);
     GT_RUN(test_apart);
+    GT_RUN(test_under);
     tk_close();
     tk_end();
     return GT_END();

@@ -292,6 +292,17 @@ void sh_view(ShWin *w, u8 view)
 
 /* ================= the kind of document ================= */
 
+/* The keys; in a deck with nothing in it yet, what to do. */
+static void hint(ShWin *w)
+{
+    static const u16 hints[] = {
+        CMD_APP_HELP, CMD_NOTES_OTHER, CMD_NOTES_OUTLINE, 0
+    };
+
+    w->blank = (u8)(w->view == SV_OUTLINE && tx_len(sh_deck(w)->tx->text) <= 1);
+    app_hint(w->blank ? STR_SH_HINT_NEW : STR_SH_HINT, KC_SHOW, hints);
+}
+
 static void status(WrWin *ww)
 {
     ShWin *w = (ShWin *)(void *)ww;
@@ -305,8 +316,13 @@ static void status(WrWin *ww)
     ed_info(ww->v, &in);
     gus_fmt(no, sizeof no, "%u/%u", (unsigned)s.no + 1, (unsigned)sh_count(k));
     ed_letters(in.attr, what);
+    if (w->blank != (w->view == SV_OUTLINE && tx_len(k->tx->text) <= 1))
+        hint(w);
     gus_fmt(buf, sizeof buf, tui_str(STR_SH_FIELDS), no, layout, what,
             ed_mode_word(&in), ed_state_word(ww->v));
+    if (w->blank)               /* the hint needs the room */
+        gus_fmt(buf, sizeof buf, tui_str(STR_SH_FIELDS_NEW), ed_mode_word(&in),
+                ed_state_word(ww->v));
     tui_status_info(buf);
 }
 
@@ -478,16 +494,13 @@ static void click(ShWin *w, const TuiEvent *ev)
 
 static int event(TuiWin *win, const TuiEvent *ev)
 {
-    static const u16 hints[] = {
-        CMD_APP_HELP, CMD_NOTES_OTHER, CMD_NOTES_OUTLINE, 0
-    };
     ShWin *w = (ShWin *)tui_win_data(win);
 
     if (ev->type == TUI_EV_LINE)
         sh_ln(w, ev->key);
     if (ev->type == TUI_EV_FOCUS) {
         (void)wr_win_event(win, ev);
-        app_hint(STR_SH_HINT, KC_SHOW, hints);
+        hint(w);
         return 1;
     }
     if (w->view == SV_OUTLINE)
@@ -504,7 +517,7 @@ static int event(TuiWin *win, const TuiEvent *ev)
         click(w, ev);
         return 1;
     }
-    return ev->type != TUI_EV_KEY;
+    return ev->type != TUI_EV_KEY && ev->type != TUI_EV_SCROLL;
 }
 
 /* ================= commands ================= */

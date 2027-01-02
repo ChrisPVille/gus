@@ -260,6 +260,8 @@ int ca_go_pos(const char *pos);
 TuiDlg *ca_dlg_make(u16 res, TuiDlgProc proc, void *ctx);
 int ca_dlg_run(TuiDlg *d, const char *topic);
 void ca_refuse(u16 text);                       /* a message box */
+/* That field n of STR_CA_KEYS holds no column of the range. */
+void ca_bad_key(int n);
 int ca_column_of(const char *s);        /* by its letters; -1 if it is none */
 /* The selection, or the rows around the cursor that have something in them. */
 void ca_block(CaWin *w, FmRange *r);

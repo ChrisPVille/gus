@@ -478,8 +478,13 @@ static void redraw(Prev *p)
 
 static int event(TuiWin *w, const TuiEvent *ev)
 {
+    static const u16 keys[] = { CMD_APP_HELP, CMD_PREVIEW_NEXT, CMD_PREVIEW_PREV, 0 };
     Prev *p = (Prev *)tui_win_data(w);
 
+    if (ev->type == TUI_EV_FOCUS)
+        app_hint(STR_WR_PREV_HINT, KC_PREVIEW, keys);
+    if (ev->type == TUI_EV_BLUR)
+        tui_status_hint("");
     if (ev->type == TUI_EV_RESIZE) {
         redraw(p);
         scroll(p, 0, 0);

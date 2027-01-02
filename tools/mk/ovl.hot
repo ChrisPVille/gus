@@ -10,6 +10,7 @@
 # of Calc and Cards. It stays loaded while the user works there.
 # MODULE_w: the same for what only some entries need in Calc, such as functions of
 # formulas, decimals and formats; it is read when they come.
+# MODULE_r: a third part, of what is rare: no section that is there anyway grows by it.
 
 gusdoc: doc_lose_saved doc_say perform doc_apply doc_apply_as put_names doc_tick undo_push doc_need_journal doc_notify \
 	undo_reserve doc_modified doc_journal_end doc_revision doc_read_only \
@@ -268,6 +269,12 @@ dochist_h: doc_history_policy
 tui_win_w: tui_win_caption mark_cut number_all put_number
 tui_menu_h: tui_menu_reset tui_menu_paint_bar
 appmain_h: app_notify app_note_keep
+# When a reminder comes, and while it has not been read.
+appremind_r: ring add_unread show_first look_unread
+tui_stat_r: tui_status_stay tell
+# The mouse: what comes with a click, a drag or the wheel, and with no key.
+tui_win_r: bar_key send_mouse send_scroll click_border press_time tui_win_mouse
+edmove_r: ed_mouse wheel word_at
 # What goes when a window, its document or the session is closed. Most of it finds nothing
 # to do, and lies in 15 files.
 wroutl_h: wr_outline_free
@@ -329,7 +336,8 @@ wrspell_h: next_word together is_piece goes_on
 # repaint of the usual kind needs. Editor: a new view, attributes, undo, the
 # mouse. Text: checking, attributes and properties, inverting.
 # The last line: what only menus and some boxes ask for.
-tui_stat_h: hint_over tui_status_over tui_status_ask tui_status_hold
+tui_stat_h: hint_over tui_status_over tui_status_ask tui_status_hold \
+	tui_status_dialogs
 edview_h: follow_held ed_show_marks info_away bar bars looks_changed ed_new ed_place ed_set_sheet ed_set_read_only
 edcmd_h: delete_line delete_word style_command set_mode ed_cmd_state \
 	drop_selection
@@ -337,7 +345,7 @@ edtext_h: is_even put_within ed_ins_begin ins_flush ed_ins_add ed_ins_end ed_rep
 	change_attr all_have ed_toggle_attr ed_plain ed_set_para undo_redo \
 	ed_newline ed_remove_plain add_cells new_first no_style at_object
 edpaint_h: look put_tab paint_break ed_paint_range
-edmove_h: line_edge para_up para_down ed_mouse
+edmove_h: line_edge para_up para_down
 edrows_h: ed_text_col ed_rows_check jump ed_tall_change tall_line tall_above \
 	ed_rebuild para_row top_line_find place_away ed_find_place ed_selection_ends
 txop_h: add_attr tx_op_add_attr tx_op_add_pattr tx_op_add_cmt \

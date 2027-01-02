@@ -880,6 +880,54 @@ static void test_status_stays(void)
     tk_close();
 }
 
+/* A reminder stays until a key that comes after it could be read, and takes none
+ * (UX2-106). */
+static void test_stay(void)
+{
+    const u16 pause = tui_typing_ms;
+    int i;
+
+    CHECK(tk_open_mem(80, 25));
+    tk_pane(0, 0, 1, 40, 10, TW_DOC);
+    tk_drain();
+    tui_status_msg("10:30 Dentist");
+    tui_status_stay();
+    for (i = 0; i < 60; i++) {          /* nobody is there */
+        tui_status_tick();
+        tk_drain();
+    }
+    CHECK(tk_shows(24, "10:30 Dentist"));
+    tui_typing_ms = 30000;              /* somebody types without a pause */
+    for (i = 0; i < 20; i++) {
+        tk_type('a');
+        tui_status_tick();
+    }
+    rest();
+    CHECK_EQ(panes[0].chars, 20);
+    CHECK_EQ(tui_stays, TUI_STAY_ON);
+    CHECK(tk_shows(24, "10:30 Dentist"));
+    tui_typing_ms = 0;
+    tui_status_over("~Enter~ Open");    /* somebody reads a menu */
+    tui_status_key();
+    tui_status_over(NULL);
+    CHECK_EQ(tui_stays, TUI_STAY_ON);
+    tk_type('b');
+    CHECK_EQ(panes[0].chars, 21);
+    CHECK_EQ(panes[0].last, 'b');
+    CHECK_EQ(tui_stays, TUI_STAY_READ);
+    rest();
+    CHECK(tk_shows(24, "F1 Help"));
+    /* Just shown, a key is not for it; and another message pushes it out. */
+    tui_status_msg("10:45 Bank");
+    tui_status_stay();
+    tk_type('c');
+    CHECK_EQ(tui_stays, TUI_STAY_ON);
+    tui_status_msg("Saved");
+    CHECK_EQ(tui_stays, TUI_STAY_OFF);
+    tui_typing_ms = pause;
+    tk_close();
+}
+
 static u16 bells;
 
 static void count_bells(const u8 *bytes, u16 n)
@@ -1048,6 +1096,7 @@ int main(int argc, char **argv)
     GT_RUN(test_fleeting);
     GT_RUN(test_quit);
     GT_RUN(test_status);
+    GT_RUN(test_stay);
     GT_RUN(test_status_stays);
     GT_RUN(test_no_char);
     GT_RUN(test_status_note);

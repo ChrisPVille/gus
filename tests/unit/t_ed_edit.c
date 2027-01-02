@@ -135,6 +135,110 @@ static void test_select(void)
     eh_close();
 }
 
+/* ---- the mouse ---- */
+
+static u32 press_at;
+
+static u32 press_clock(void)
+{
+    return press_at;
+}
+
+static void twice(int x, int y)
+{
+    press_at += 5000;
+    tk_mouse(SM_PRESS, 1, x, y);
+    tk_mouse(SM_RELEASE, 1, x, y);
+    tk_drain();
+    press_at += 100;
+    tk_mouse(SM_PRESS, 1, x, y);
+    tk_drain();
+}
+
+/* A double click selects a word without the blanks behind it (UX2-140). */
+static void test_word(void)
+{
+    EdView *v = start("one two  (three) four\nfive");
+
+    tui_press_clock = press_clock;
+    twice(5, 1);
+    CHECK_STR(eh_text(v), "one {two|  (three) four/five");
+    tk_mouse(SM_MOVE, 1, 6, 1);                 /* the hand shakes */
+    tk_drain();
+    CHECK_STR(eh_text(v), "one {two|  (three) four/five");
+    tk_mouse(SM_MOVE, 1, 12, 1);                /* and goes on */
+    tk_mouse(SM_RELEASE, 1, 12, 1);
+    tk_drain();
+    CHECK_EQ(v->anchor, 4);
+    CHECK(v->cur > 9);
+    twice(1, 1);
+    CHECK_EQ(v->anchor, 0);
+    CHECK_EQ(v->cur, 3);
+    twice(11, 1);                               /* the sign is not the word */
+    CHECK(v->anchor >= 9 && v->cur <= 16 && v->cur > v->anchor);
+    twice(7, 1);                                /* a blank */
+    CHECK_EQ(v->anchor, v->cur);
+    CHECK(eh_ok());
+    /* Two clicks on two words of the line are two clicks. */
+    press_at += 5000;
+    tk_mouse(SM_PRESS, 1, 1, 1);
+    tk_mouse(SM_RELEASE, 1, 1, 1);
+    tk_drain();
+    press_at += 100;
+    tk_mouse(SM_PRESS, 1, 6, 1);
+    tk_drain();
+    CHECK_EQ(v->anchor, v->cur);
+    CHECK_EQ(v->cur, 6);
+    tui_press_clock = os_ticks;
+    eh_close();
+}
+
+/* The wheel and the bar move the view; the cursor stays in the text, off the
+ * screen, until a key comes (UX2-141). */
+static void test_wheel(void)
+{
+    char line[16];
+    EdView *v = start("");
+    int i;
+
+    for (i = 0; i < 40; i++) {
+        gus_fmt(line, sizeof line, "%sline %02d", i ? "\n" : "", i);
+        eh_add(line, 0, 0);
+    }
+    ed_goto(v, 2);
+    tk_drain();
+    CHECK(tk_shows(1, "line 00"));
+    tk_mouse(SM_WHEEL_DOWN, 0, 5, 5);
+    tk_mouse(SM_WHEEL_DOWN, 0, 5, 5);
+    tk_drain();
+    CHECK_EQ(ed_pos(v), 2);
+    CHECK(tk_shows(1, "line 06"));
+    CHECK(v->cy < 0);
+    CHECK(eh_ok());
+    tk_mouse(SM_WHEEL_UP, 0, 5, 5);
+    tk_drain();
+    CHECK(tk_shows(1, "line 03"));
+    tk_type('x');
+    tk_drain();
+    CHECK_EQ(ed_pos(v), 3);
+    CHECK(v->cy >= 0);
+    CHECK(tk_shows(v->cy + 1, "lixne 00"));
+    CHECK(eh_ok());
+    /* It ends where the text does. */
+    for (i = 0; i < 30; i++)
+        tk_mouse(SM_WHEEL_DOWN, 0, 5, 5);
+    tk_drain();
+    CHECK_EQ(ed_pos(v), 3);
+    CHECK(eh_ok());
+    tk_type(SK_DOWN);
+    CHECK(tk_shows(v->cy + 1, "line 01"));
+    /* The bar. */
+    tk_mouse(SM_PRESS, 1, 40, 9);
+    tk_drain();
+    CHECK(eh_ok());
+    eh_close();
+}
+
 /* ---- typing ---- */
 
 static void test_type(void)
@@ -772,6 +876,8 @@ int main(int argc, char **argv)
     GT_RUN(test_move);
     GT_RUN(test_page);
     GT_RUN(test_select);
+    GT_RUN(test_word);
+    GT_RUN(test_wheel);
     GT_RUN(test_type);
     GT_RUN(test_wrap_typing);
     GT_RUN(test_hanging);

@@ -1574,6 +1574,24 @@ static void leave_status(CaWin *w)
     tui_status_note(NULL);
 }
 
+/* The part of the window with line y goes n rows on, and the cursor stays in its
+ * cell: that may leave the screen until a key comes. */
+static void wheel(CaWin *w, int y, int n)
+{
+    const u8 pane = w->pane;
+    u16 top, least;
+
+    w->pane = (u8)((pane & CP_LEFT) |
+                   (w->split & CP_UP && y - CA_HEAD < (int)w->up ? CP_UP : 0));
+    least = (u16)(w->pane & CP_UP ? 0 : w->frow);
+    top = ca_row_step(sheet_of(w), w->pane & CP_UP ? w->ftop : w->top, (i16)n);
+    top = GUS_MIN(top, (u16)(FM_ROWS - w->rows));
+    scroll_to(w, GUS_MAX(top, least));
+    w->pane = pane;
+    bars(w);
+    ca_cursor(w);
+}
+
 static void mouse(CaWin *w, const TuiEvent *ev)
 {
     FmRange r;
@@ -1587,8 +1605,8 @@ static void mouse(CaWin *w, const TuiEvent *ev)
             ca_line_begin(w, CM_EDIT, 0);
         return;
     }
-    if (w->mode != CM_READY && !ca_line_accept(w))
-        return;
+    if (w->mode != CM_READY && (ev->mouse == SM_MOVE || !ca_line_accept(w)))
+        return;                     /* a double click that shakes, or refused */
     for (i = 0; i + 1 < w->ncols && w->vx[i + 1] <= ev->x; i++)
         ;
     y = (u16)GUS_MAX(ev->y - CA_HEAD, 0);
@@ -1609,6 +1627,11 @@ static void mouse(CaWin *w, const TuiEvent *ev)
                      ev->y == 1 ? FM_ROWS - 1 : w->rowno[y],
                      ev->x < CA_LABEL ? FM_COLS - 1 : w->vcol[i]);
         ca_select(w, &r);
+        return;
+    }
+    if (ev->mouse == SM_PRESS && tui_twice && w->mode == CM_READY && !w->sel &&
+        w->rowno[y] == w->row && w->vcol[i] == w->col) {
+        ca_line_begin(w, CM_EDIT, 0);
         return;
     }
     ca_goto(w, w->rowno[y], w->vcol[i],
@@ -1643,6 +1666,9 @@ static int event(TuiWin *win, const TuiEvent *ev)
     case TUI_EV_MOUSE:
         w->d->asked = 0;
         mouse(w, ev);
+        return 1;
+    case TUI_EV_SCROLL:
+        wheel(w, ev->y, (i16)key);
         return 1;
     case TUI_EV_KEY:
         if (w->mode != CM_READY)

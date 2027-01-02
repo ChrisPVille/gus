@@ -665,7 +665,8 @@ int scr_alike(const ScrCell *a, const ScrCell *b)
             return 1;
     } else {
         d = (u8)(a->color ^ b->color);
-        d &= a->ch == ' ' ? 0x70 : 0x7F;
+        if (a->ch == ' ')
+            d &= 0xF0;
     }
     return d == 0;
 }
@@ -734,8 +735,7 @@ static APART void send_spans(int y, int x, int hi, int tail)
     const u8 at = (u8)(scr_see == SCR_SEE_MONO ? 1 : 2);
     /* What can be seen of an attribute, on a character and on a blank. Without
      * colours all of it is on a blank with one of these flags, else nothing. */
-    const u8 text = (u8)(scr_see == SCR_SEE_COLOR ? 0x7F : 0xFF);
-    const u8 blank = (u8)(all ? 0xFF : scr_see == SCR_SEE_COLOR ? 0x70
+    const u8 blank = (u8)(all ? 0xFF : scr_see == SCR_SEE_COLOR ? 0xF0
                                      : SCR_UNDER | SCR_REVERSE);
     const u8 *v = &vrow[y][x].ch, *s = &srow[y][x].ch, *r;
     const int stop = GUS_MIN(tail, hi);         /* nothing after it counts */
@@ -745,7 +745,7 @@ static APART void send_spans(int y, int x, int hi, int tail)
 
 /* 1 if the cells at v and s, whose characters are the same, look different */
 #define ATTR_DIFFERS() ((d = (u8)(v[at] ^ s[at])) != 0 ? \
-    ((*v != ' ' ? d & text : at == 1 ? (v[1] | s[1]) & blank : \
+    ((*v != ' ' ? d : at == 1 ? (v[1] | s[1]) & blank : \
       d & blank) != 0) || (all && v[1] != s[1]) : \
     all && v[1] != s[1])
 #define NEXT() (v += sizeof(ScrCell), s += sizeof(ScrCell), left--)
