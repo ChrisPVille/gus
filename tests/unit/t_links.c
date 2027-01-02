@@ -183,6 +183,7 @@ static void test_home(void)
     add_task("Paint the fence", TODAY - 2);
     add_task("Call Ada", TODAY);
     add_task("Next week", TODAY + 5);
+    add_task("Water the roses and all the other flowers", TODAY + 6);
     add_task("Far away", TODAY + 20);
     end();
     CHECK_EQ(app_agenda_set("cal", "20816 7 9:00  Tea\n20817 8 Cake\n"), GE_OK);
@@ -204,6 +205,7 @@ static void test_home(void)
     app_setting_set("desk.days", NULL);
     /* Of a long title the end is cut, and not what says that it is late. */
     CHECK(!dt_sees("for the summer"));
+    CHECK(dt_sees("Water the roses and all the ot>"));
     CHECK(dt_sees(" (late)") && dt_find(" (late)") != dt_find("fence (late)"));
     CHECK(dt_sees("9:00  Tea"));
     CHECK(!dt_sees("Cake"));

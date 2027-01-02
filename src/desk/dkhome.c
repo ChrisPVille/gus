@@ -102,23 +102,18 @@ static void entry_text(const Home *h, int k, int i, char *buf, u16 size)
     const Entry *e = h->entry + k * ENTRIES + i;
     const char *late;
     char day[12];
-    u16 n, room;
+    u16 room;
 
     if (k == 0) {
         gus_strlcpy(buf, e->text, size);
         return;
     }
     gus_date_text(day, e->day);
-    n = gus_fmt(buf, size, tui_str(STR_HOME_DUE),
-                e->day > h->day - 90 ? day + 5 : day, e->text);
-    if (e->day >= h->day)
-        return;
-    late = tui_str(STR_HOME_LATE);
-    room = (u16)(size - GUS_MIN(strlen(late) + 1, size));
-    if (n > room && room > 0) {
-        buf[room - 1] = SG_ELLIPSIS;
-        buf[room] = 0;
-    }
+    late = e->day < h->day && size > 20 ? tui_str(STR_HOME_LATE) : "";
+    room = (u16)(size - strlen(late));
+    if (gus_fmt(buf, room, tui_str(STR_HOME_DUE),
+                e->day > h->day - 90 ? day + 5 : day, e->text) >= room)
+        buf[room - 2] = SG_ELLIPSIS;
     gus_strlcat(buf, late, size);
 }
 

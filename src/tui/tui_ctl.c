@@ -164,18 +164,6 @@ static void paint_mark(TuiDlg *d, const Ctl *c)
     paint_label(d, c, c->x + 4, a);
 }
 
-/* 1 for the button that Enter presses: that of the dialog or, where none is, as
- * in a box with a message, the one with the focus. */
-static int of_enter(const TuiDlg *d, const Ctl *c, int focus)
-{
-    int i;
-
-    for (i = 0; focus && i < d->n; i++)
-        if (d->ctl[i].kind == RC_BUTTON && (d->ctl[i].flags & RCF_DEFAULT))
-            focus = 0;
-    return focus || (c->flags & RCF_DEFAULT);
-}
-
 static void paint_button(TuiDlg *d, const Ctl *c, int focus)
 {
     ScrAttr a = tui_attr(focus ? TR_BUTTON_FOCUS :
@@ -198,7 +186,8 @@ static void paint_button(TuiDlg *d, const Ctl *c, int focus)
         tw_put(d->win, c->x, c->y, '<', a);
         tw_put(d->win, c->x + c->w - 1, c->y, '>', a);
         /* The button of Enter has two, for eyes and screens without colour. */
-        if (c->w >= len + 4 && of_enter(d, c, focus)) {
+        if (c->w >= len + 4 && ((c->flags & RCF_DEFAULT) ||
+                            (focus && d->no == DLG_MSGBOX))) {
             tw_put(d->win, c->x + 1, c->y, '<', a);
             tw_put(d->win, c->x + c->w - 2, c->y, '>', a);
         }

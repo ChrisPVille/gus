@@ -1397,7 +1397,7 @@ Also: UX2-013, UX2-015, UX2-019, UX2-010, UX2-129, UX2-161.
 **Expected / got:** As described.  
 **Terminal:** colour xterm 80x24, Terminal type "Lines only"  
 **Recommendation:** Do now · small · At the start say once what the mode is and how to leave it: "Lines only, for screen readers. Settings (Alt+C), Terminal type, changes it" (src/tui/tui_lin.c, src/app/appmain.c). Goes with UX2-008, which was the way in by accident. On a VT100 the key is Esc C.  
-**Done:** t_lin_desk (test_note) · Line mode that comes from the setting begins with "Lines only, for screen readers. Settings (Alt+C), Terminal type, changes it" (Esc C on a VT100). gus --linear does not say it.  
+**Done:** t_lin_desk (test_note) · Line mode that comes from the setting begins with "Lines only, for screen readers. Settings (Alt+C), Terminal type, changes it" (Esc C on a VT100), at each start. Asked for with gus --linear or GUSTERM it does not say it.  
 - [ ] Accept  - [ ] Reject  - [ ] Already known  - [ ] Do now  - [ ] Later
 **Owner's note:**
 

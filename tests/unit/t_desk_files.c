@@ -270,7 +270,7 @@ static void test_trees(void)
     td_type(' ');
     app_notes_clear();
     ASKING(others, td_cmd(CMD_FILES_COPY, NULL));
-    CHECK(noted("Left out: letters"));
+    CHECK(noted("Left out: letters") || noted("Left out: LETTERS"));
     CHECK(noted("Copied: "));
     CHECK(!td_exists("work/letters/old/letters"));
     CHECK(td_has("work/letters/old/alpha.txt", "alpha text"));

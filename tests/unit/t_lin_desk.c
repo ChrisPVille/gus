@@ -54,10 +54,12 @@ static void leave(void)
 static void test_note(void)
 {
     static const char says[] = "Lines only, for screen readers. Settings (";
+    static char env[] = "GUSTERM=", vt[] = "GUSTERM=vt100";
     char *at;
 
     td_tree();
     terminal();
+    putenv(env);
     CHECK(!tui_linear);
     CHECK_EQ(app_setting_set("term", "linear"), GE_OK);
     CHECK_EQ(app_start(&scr_drv_lin), GE_OK);
@@ -69,12 +71,13 @@ static void test_note(void)
     nheard = 0;
     heard[0] = 0;
     terminal();
+    CHECK_EQ(app_setting_set("term", "auto"), GE_OK);
+    putenv(env);                        /* where the first one left its own */
     tui_linear = 1;
     CHECK_EQ(app_start(&scr_drv_lin), GE_OK);
     CHECK(!tl_heard("for screen readers"));
     leave();
-    CHECK_EQ(app_setting_set("term", "auto"), GE_OK);
-    app_reset();
+    putenv(vt);
 }
 
 static void test_files(void)

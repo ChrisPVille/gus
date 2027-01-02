@@ -700,12 +700,10 @@ static void tell_done(Copy *c)
     char what[60], name[30];
 
     if (c->out[0] && !c->stopped) {     /* instead of where the others went */
-        if (c->dirs == 0)
-            gus_fmt(what, sizeof what, tui_str((u16)(c->move ? STR_MOVED_N
-                    : STR_COPIED_N)), (unsigned)c->ok);
-        else
-            gus_fmt(what, sizeof what, tui_str((u16)(c->move ? STR_TREE_MOVED
-                    : STR_TREE_COPIED)), (unsigned)c->ok, (unsigned)c->dirs);
+        gus_fmt(what, sizeof what, tui_str((u16)(c->dirs == 0
+                ? c->move ? STR_MOVED_N : STR_COPIED_N
+                : c->move ? STR_TREE_MOVED : STR_TREE_COPIED)),
+                (unsigned)c->ok, (unsigned)c->dirs);
         gus_strlcpy(name, c->out, sizeof name);
         app_notifyf(tui_str(STR_TREE_OUT), what, name);
         return;
