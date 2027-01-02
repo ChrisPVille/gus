@@ -8,7 +8,8 @@ Everything below is run from the top of the tree. How long the tests take is in
    `docs/TESTING.md` that says how feedback is returned.
 2. **Version.** Set `VERSION` and `GUS_VERSION_STR` in `src/include/gus.h`; `make dist` refuses if they
    differ. It takes the release notes from `docs/RELEASE-<version>.md`, so a file of that name has to be
-   there; remove that of the `-dev` version. The headings of `docs/TESTING.md` and `docs/FEEDBACK.md` name the
+   there; remove that of the `-dev` version. When work on the next version begins, the notes of the
+   released one go to `docs/releases/`, and the link in `README.md` with them. The headings of `docs/TESTING.md` and `docs/FEEDBACK.md` name the
    version, too, and so do pictures of the home window: step 4 is always due.
 3. **Test.** All of it must pass:
 
