@@ -190,6 +190,7 @@ enum {
     FME_NUM,            /* #NUM!    out of range, or no result found */
     FME_NA,             /* #N/A */
     FME_CIRC,           /* #CIRC!   the formula depends on itself */
+    FME_LITE,           /* #LITE!   a function that this edition has not */
     FME_COUNT_
 };
 
@@ -292,6 +293,9 @@ typedef struct FmHost {
                                  * seed; change it before fm_calc_volatile */
     FmNum now;                  /* TODAY() and NOW(): a serial, local time */
     u8 dmy;                     /* 3/4/2026 is 3 April (0: March 4) */
+    u8 *lacked;                 /* NULL, or set to 1 when a formula has called a
+                                 * function that this edition has not: then
+                                 * values are not what they are in Full */
 } FmHost;
 
 /* ---- formulas ---- */
@@ -382,7 +386,8 @@ int fm_code_uses_name(const u8 *code, u16 len, u16 id);
 #define FM_USES_SHEETS 0x04     /* sheets given by number */
 #define FM_USES_UNKNOWN 0x08    /* unknown names, which may become known */
 int fm_code_uses(const u8 *code, u16 len);
-/* A number that differs between versions of the library whose codes do. */
+/* A number that differs between versions of the library whose codes do. It is the
+ * same in both editions. */
 u16 fm_code_version(void);
 /* Whether it holds NOW, TODAY or another function that changes by itself. */
 int fm_code_volatile(const u8 *code, u16 len);
@@ -593,7 +598,8 @@ struct FmFuncDef {
     u8 min, max;                /* arguments */
     u8 flags;                   /* FMF_* */
     u8 what;                    /* c->def->what: one fn may serve several */
-    int (*fn)(FmCall *c);
+    int (*fn)(FmCall *c);       /* NULL: this edition (GUS-Lite) knows only the
+                                 * name; the result is FME_LITE */
 };
 
 #define FMF_AREA 0x01           /* wants ranges as they are; else each
@@ -616,6 +622,11 @@ int fm_func_add(const FmFuncDef *defs, u8 n);
  * the user interface. NULL after the last. */
 const FmFuncDef *fm_func_at(u16 i);
 int fm_func_find(const char *name, u16 len);    /* its id, or -1; not for IF */
+/* Whether a function is known by name only: GUS-Lite has not all. */
+int fm_func_lacks(const char *name, u16 len);
+/* The name of the first such function in a code, or NULL. Good until other
+ * functions are asked for. */
+const char *fm_code_lacks(const u8 *code, u16 len);
 
 /* Arguments by type, by the rules of formula.md. They return 0 or an FME_*
  * that the function returns at once. */

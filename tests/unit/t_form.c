@@ -417,6 +417,13 @@ static void test_registry(void)
     u16 i, len;
 
     for (i = 0; (d = fm_func_at(i)) != NULL; i++) {
+#ifndef GUS_FULL
+        if (fm_func_at((u16)(i + 1)) == NULL) {
+            CHECK_STR(d->name, "SPARK");        /* added by Calc elsewhere */
+            CHECK_EQ(i, 191);                   /* IF has no number */
+            continue;
+        }
+#endif
         if (last && strcmp(last->name, d->name) >= 0) {
             GT_FAIL_AT();
             printf("%s before %s\n", last->name, d->name);

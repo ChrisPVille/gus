@@ -849,8 +849,14 @@ static int read_prop(Loader *l, const u8 *p)
         l->code_ok = (u8)(n == fm_code_version());
         rc = GE_OK;
     } else if (strcmp(buf, "%check") == 0) {
-        (void)read_num((const u8 *)v, &n);
+        v += read_num((const u8 *)v, &n) - (const u8 *)v;
         l->checked = (u8)(n == CA_CHECK(l->sum));
+        if (*v)                 /* " #LITE!": some functions were missing */
+#ifdef GUS_FULL
+            l->checked = 0;
+#else
+            l->b->lite = 1;
+#endif
         rc = GE_OK;
     } else if (l->s == NULL && strcmp(buf, "%name") == 0)
         rc = read_name(l, v);

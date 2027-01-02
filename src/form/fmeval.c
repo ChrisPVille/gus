@@ -669,9 +669,14 @@ static int call(FmEval *e, u8 id, u8 argc)
     FmVal *arg = &e->stack[e->sp - argc];
     int rc = 0;
 
-    if ((e->arr || e->arrs) && fm_arr_lifts(e, d, arg, argc))
+    if (d->fn == NULL) {                /* whatever its arguments are */
+        memset(&e->ret, 0, sizeof e->ret);
+        if (e->host->lacked != NULL)
+            *e->host->lacked = 1;
+        rc = -FME_LITE;
+    } else if ((e->arr || e->arrs) && fm_arr_lifts(e, d, arg, argc)) {
         return fm_arr_call(e, d, argc);
-    if (!e->run) {
+    } else if (!e->run) {
         rc = arguments(e, d, arg, argc);
         if (rc == EV_STOP)
             return EV_STOP;

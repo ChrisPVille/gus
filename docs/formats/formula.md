@@ -4,7 +4,7 @@ The language of formulas in Calc, Base and fields in Write, its numbers and
 number formats. The library is `gusform` (`src/form`, contract
 `gusform.h`). Files hold formulas as text, in the normal form described here;
 the byte code is private to a version of the library: fm_code_version()
-names it. A program may store code beside the source (Calc does, see gc.md)
+names it, and it is the same in both editions. A program may store code beside the source (Calc does, see gc.md)
 and must compile the source again when the version differs.
 `tests/data/form/conform.inc` has about a thousand formulas with their exact
 results.
@@ -53,7 +53,10 @@ or an error. All rows have the same length. `[costs.gc]Sheet1!A1` is written
 back as `'[costs.gc]Sheet1'!A1`: to this library it is a sheet with that name.
 
 A word that is no function, no defined name and no cell is kept, and its value
-is `#NAME?`. So is an unknown function. An unknown sheet, a cell off the sheet
+is `#NAME?`. So is an unknown function. GUS-Lite, the edition for DOS, knows all
+functions by name, number and count of arguments, but does not have 64 of them:
+formulas with these are read, shown, copied and saved as in Full, and the value
+of such a function is `#LITE!`, whatever its arguments are. An unknown sheet, a cell off the sheet
 written with `$`, and a wrong number of arguments are errors of the text: the
 formula is refused, with the reason and the place.
 
@@ -104,11 +107,16 @@ What an operator or function needs is made of what it gets:
 | `#NUM!` | a result too large, an argument out of range, no solution found |
 | `#N/A` | not found; `NA()` |
 | `#CIRC!` | the formula depends on its own result |
+| `#LITE!` | GUS-Lite does not have the function; never in Full |
 
 An error as an operand or argument is the result; of two the first. Only
 IFERROR, IFNA, the IS functions, COUNT, COUNTA and CHOOSE (for what it does not
 choose) see errors. IF does not calculate the branch it does not take. AND and OR look at all
 their arguments.
+
+`#LITE!` is an error like the others: ISERROR and ISERR see it, IFERROR hides it.
+It cannot be written in a formula. CSV, TSV and SYLK files get `#NAME?` in its
+place, which other programs know. WK1 has one error for all but `#N/A`.
 
 `#CIRC!` cannot be hidden or tested: a formula that reads a circular cell is
 circular, whatever functions stand around the reference. It is a circle only

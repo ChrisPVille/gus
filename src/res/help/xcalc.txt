@@ -60,7 +60,7 @@ TEXTS AND PLACES
   OFFSET(cell, down, right, [rows, columns])
   ADDRESS(row, column)  TYPE ISREF ISNONTEXT
 
-The results are the same to the last digit on every machine.
+The results are the same to the last digit on every machine. GUS-Lite, the edition for DOS, does not have all functions; the others give #LITE! there.
 
 @topic calc.functions.a Functions A to D
 @functions A D

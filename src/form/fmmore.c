@@ -23,10 +23,14 @@ typedef struct More {
     u8 min, max, flags, what, fn;
 } More;
 
-/* In alphabetical order. Not in tools/mk/ovl.hot: the table and what reads it stay
- * in one module. */
+/* In alphabetical order. The place of a function is its number, which is in files and
+ * goes to other machines. So GUS-Lite, the edition for DOS, has the same rows, but
+ * only SUBTOTAL of the functions: it reads, shows, copies and saves the others, and
+ * they give #LITE!. fm_code_version() is the same in both. SPARK is a function of
+ * Calc (cafunc.c), which adds it to this table: there it has the same number.
+ *
+ * Not in tools/mk/ovl.hot: the table and what reads it stay in one module. */
 static const More MORE_CODE more[] = {
-#ifdef GUS_FULL
     { "ACOSH", 1, 1, 0, N_ACOSH, F_MORE },
     { "ADDRESS", 2, 5, 0, N_ADDRESS, F_MORE },
     { "ASINH", 1, 1, 0, N_ASINH, F_MORE },
@@ -82,9 +86,7 @@ static const More MORE_CODE more[] = {
     { "RSQ", 2, 2, A, J_RSQ, F_PAIR },
     { "SINH", 1, 1, 0, N_SINH, F_MORE },
     { "SLOPE", 2, 2, A, J_SLOPE, F_PAIR },
-#endif
     { "SUBTOTAL", 2, 30, A, 0, F_SUB },
-#ifdef GUS_FULL
     { "SUMIFS", 3, 29, A, G_SUMIFS, F_MANY },
     { "TANH", 1, 1, 0, N_TANH, F_MORE },
     { "TEXTJOIN", 3, 30, A, G_TEXTJOIN, F_MANY },
@@ -92,7 +94,9 @@ static const More MORE_CODE more[] = {
     { "TYPE", 1, 1, A | E, N_TYPE, F_MORE },
     { "WEEKNUM", 1, 2, 0, X_WEEKNUM, F_DAY },
     { "WORKDAY", 2, 3, A, X_WORKDAY, F_DAY },
-    { "YEARFRAC", 2, 3, 0, X_YEARFRAC, F_DAY }
+    { "YEARFRAC", 2, 3, 0, X_YEARFRAC, F_DAY },
+#ifndef GUS_FULL
+    { "SPARK", 1, 2, A, 0, F_MORE }     /* out of order: fm_more_find */
 #endif
 };
 
@@ -101,19 +105,30 @@ int fm_more_count(void)
     return (int)GUS_COUNT(more);
 }
 
+static int compare(int i, const char *name, u16 len)
+{
+    u16 k;
+    int c = 0;
+
+    for (k = 0; k <= len && c == 0; k++)
+        c = (u8)more[i].name[k] - (k < len ? gus_toupper((u8)name[k]) : 0);
+    return c;
+}
+
 int fm_more_find(const char *name, u16 len)
 {
     int lo = 0, hi = (int)GUS_COUNT(more) - 1, mid, c;
-    u16 i;
 
     if (len >= sizeof more[0].name)
         return -1;
+#ifndef GUS_FULL
+    if (compare(hi, name, len) == 0)
+        return hi;
+    hi--;
+#endif
     while (lo <= hi) {
         mid = (lo + hi) / 2;
-        c = 0;
-        for (i = 0; i <= len && c == 0; i++)
-            c = (u8)more[mid].name[i] -
-                (i < len ? gus_toupper((u8)name[i]) : 0);
+        c = compare(mid, name, len);
         if (c == 0)
             return mid;
         if (c < 0)
@@ -154,8 +169,41 @@ const FmFuncDef *fm_more_def(u8 id)
     case F_PAIR: d->fn = ff_pair; break;
     case F_SELECT: d->fn = ff_select; break;
     case F_MORE: d->fn = ff_more; break;
-#endif
     default: d->fn = ff_sub; break;
+#else
+    case F_SUB: d->fn = ff_sub; break;
+    default: d->fn = NULL; break;
+#endif
     }
     return d;
+}
+
+/* ---- what this edition has not ---- */
+
+int fm_func_lacks(const char *name, u16 len)
+{
+#ifdef GUS_FULL
+    (void)name;
+    (void)len;
+    return 0;
+#else
+    /* Only this table: the helper asks at each key. */
+    const int i = fm_more_find(name, len);
+
+    return i >= 0 && more[i].fn != F_SUB;
+#endif
+}
+
+const char *fm_code_lacks(const u8 *code, u16 len)
+{
+    const FmFuncDef *d;
+    const u8 *p;
+
+    for (p = code; p < code + len; p += fm_op_len(p))
+        if (*p == OP_FUNC && p[1] != FN_IF) {
+            d = fm_func_def(p[1]);
+            if (d->fn == NULL)
+                return d->name;
+        }
+    return NULL;
 }

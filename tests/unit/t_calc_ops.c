@@ -884,14 +884,8 @@ static void t_old_form(void)
 
 /* The code of a formula goes from one machine to another: it has to be the same
  * bytes on all of them (docs/phase3/transform.md, 1.6.2). For cell D5; the
- * table was made on the host. The Lite edition has fewer functions: another
- * number for SUBTOTAL, names for those it does not know, and so another version
- * of the code. What has neither is the same there, too. */
-#ifdef GUS_FULL
-#define ED(full, lite) full
-#else
-#define ED(full, lite) lite
-#endif
+ * table was made on the host. The edition for DOS has the numbers of all
+ * functions (fmmore.c), and so the same version of the code. */
 static void t_code_bytes(void)
 {
     static const struct {
@@ -988,8 +982,7 @@ static void t_code_bytes(void)
         { "=ARRAYPART(1,1)",
           "2100010001" },
         { "=SUBTOTAL(9,A1:A9)",
-          ED("0109601ffcfd0004fd0bb502",
-             "0109601ffcfd0004fd0b7e02") },
+          "0109601ffcfd0004fd0bb502" },
         { "=PMT(0.05/12,360,100000)",
           "043fa999999999999a010c1602016803000186a00b4c03" },
         { "=ROUND(A1,2)",
@@ -999,11 +992,9 @@ static void t_code_bytes(void)
         { "=MEDIAN(A1:A9)",
           "601ffcfd0004fd0b3d01" },
         { "=MMULT(A1:B2,C1:D2)",
-          ED("22601ffcfd1ffdfe601ffcff1ffd000ba602",
-             "601ffcfd1ffdfe601ffcff1ffd000c02054d4d554c54") },
+          "22601ffcfd1ffdfe601ffcff1ffd000ba602" },
         { "=SPARK(A1:A9,8)",
-          ED("601ffcfd0004fd01080bbe02",
-             "601ffcfd0004fd01080c0205535041524b") },
+          "601ffcfd0004fd01080bbe02" },
         { "=NOT(A1)",
           "401ffcfd0b4501" },
         { "=+A1",
@@ -1034,7 +1025,7 @@ static void t_code_bytes(void)
         hex[2 * k] = 0;
         CHECK_STR(hex, f[i].code);
     }
-    CHECK_EQ(fm_code_version(), ED(50825U, 35997U));
+    CHECK_EQ(fm_code_version(), 50825U);
     mem_pfree(code);
     tc_close();
 }
