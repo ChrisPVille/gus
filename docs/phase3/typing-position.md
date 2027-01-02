@@ -1,8 +1,21 @@
 # Why unused code moved the four-user typing times
 
+A record of measurements made on 2027-01-02. What stands, for who has to work with these figures:
+
+- **The place of code costs nothing.** A change of a few milliseconds decides which events fall together, and that makes the figures. Code that is never run can move a figure as well as a real change can.
+- **One run means nothing, and builds are compared with `tests/gate/g2cmp.py`**: 128 runs of each, errors taken between runs ([BUILD.md](../BUILD.md), "Four users typing"). The gate itself takes the mean of 16 runs, `make gate-users` of 32. The longest key of a run is no measure.
+- **The budget is 165 ms** for 95% of the keys with all four at 5 characters a second (owner, 2027-01-02; [decisions.md](../phase0/decisions.md)). It is met: 145 ms, error 4.
+- **What makes a key long**: the kernel's pass over the file system every 30 s, an `fsync` of a journal (51 to 139 ms, in one piece), and being interrupted halfway through a key. A sync is a count of disk commands of 25 to 32 ms each, so the lever is fewer commands: `fdatasync()` on a journal that is allocated ahead is still to be tried, in step L10 of [server.md](server.md).
+- **Not taken**: the kernel with the scheduler SCHED_M2 (section 10). It gains little in the case that has the budget and makes waits of 5 to 16 s under full load.
+- **Open**: why typing at full speed by all four became 50 ms slower (error 17) at the 95th percentile with the change of section 5. And four real serial lines in place of the two helpers, which take part of the processor and cause most interruptions: the end of section 10 says what it takes. All figures and the budget have to be looked at again then.
+
+The budget named in sections 1 to 8 is the one of that morning, 150 ms.
+
+## What was asked
+
 Two agents found that code which never runs changed the times of gate G2's four-user run (`tests/gate/g2users.py`) on the simulated CMMC-68: 512 unused bytes moved the longest key with three users at rest from about 62 to about 104 ms, and 3 KB moved the 95th percentile at 5 characters a second by 45 ms. This document says why, what the figures are worth, and what to do. Measured on 2027-01-02 with the tree of 1c8b802, about 900 runs.
 
-Marks: **measured** means from runs of the gate's rig or from the simulator's own counts (a private copy of the simulator that writes a trace; see [How it was measured](#how-it-was-measured)). **Inferred** means reasoned from those, not measured directly. **Not found** means just that.
+Marks: **measured** means from runs of the gate's rig or from the simulator's own counts (a private copy of the simulator that writes a trace; see [section 8](#8-how-it-was-measured)). **Inferred** means reasoned from those, not measured directly. **Not found** means just that.
 
 ## The answer in short
 
@@ -189,7 +202,7 @@ Also seen, not asked for: the kernel takes 1.7 ms of every 20 ms tick with every
 
 Nothing is wrong with it: its counts do not depend on where code lies. The trace used here is 190 lines (`sim-trace.diff`) and costs nothing when it is off; its session may want it.
 
-## How it was measured
+## 8. How it was measured
 
 Everything is in `docs/phase3/typing-position/`; the runs were made under `build/w`, which is not kept.
 
@@ -202,7 +215,7 @@ Not looked into: in about one run of twelve the guest's clock is read 0.2 to 0.7
 
 ## 9. What the NetBSD session found (2027-01-02)
 
-Asked for the three things of section 8; measured on kernel #51 in the simulator. Nothing was changed in the port.
+Asked for the three things of section 7; measured on kernel #51 in the simulator. Nothing was changed in the port.
 
 - **Second serial card.** It works since 2027-01-01: `/dev/ttyd2` and `/dev/ttyd3`, no login on them, simulator option `-duart2`. The simulator fits two cards (four lines: the console and three more). Four terminals and a link for a PC make five lines: that needs a third card in the simulator and two more device nodes.
 - **The syncs.** One small command to the disk costs about 25 to 32 ms of processor at 8 MHz, spread over the whole block path of NetBSD with no hot spot (the port's own driver is under 10 %); about half is in interrupt handlers. It cannot be made interruptible in the port. A sync is a count of such commands: nothing written 1 to 2; 1 KB overwritten in place about 5; 1 KB appended 8 to 9. So the lever is fewer commands:
