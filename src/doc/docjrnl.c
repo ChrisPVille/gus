@@ -277,13 +277,64 @@ int jr_rd_header(JrReader *jr, JrHead *h)
     return jr_head_get(b, (u16)(6 + n), h);
 }
 
-static int next(JrReader *jr, u8 *body, JrEntry *e, int trust)
+/* How much of an entry is wanted. */
+#define ALL 0
+#define BRIEF 1             /* of a long operation all but its data */
+#define PLACE 2             /* of an operation kind and place; no CRC */
+
+/* Takes the head of the entry apart that lies from p on. Returns its payload, or
+ * NULL if it is damaged. */
+static const u8 *take_head(JrEntry *e, const u8 *p, const u8 *end)
+{
+    int k1, k2, k3;
+
+    e->kind = p[0];
+    e->flags = p[1];
+    p += 2;
+    k1 = gus_vget(p, end, &e->rev);
+    p += k1;
+    k2 = gus_vget(p, end, &e->time);
+    p += k2;
+    k3 = gus_vget(p, end, &e->author);
+    return k1 == 0 || k2 == 0 || k3 == 0 ? NULL : p + k3;
+}
+
+/* Reads the rest of an entry that is too long for doc_opbuf, in pieces. Only an
+ * operation can be. */
+static int next_long(JrReader *jr, JrEntry *e, u16 len, int how)
+{
+    u8 *const body = doc_opbuf;
+    u8 tail[2];
+    u16 left = len, k, crc = 0xFFFF;
+    int good = 0;
+
+    for (; left > 0; left = (u16)(left - k)) {
+        k = GUS_MIN(left, doc_bufs->op_size);
+        if (io_read(&jr->r, body, k) != GE_OK)
+            return short_read(jr);
+        if (left == len)
+            good = take_head(e, body, body + k) != NULL && e->kind == JR_OP;
+        if (!good)
+            return GE_FORMAT;
+        if (how == BRIEF)
+            crc = gus_crc16(crc, body, k);
+    }
+    if (io_read(&jr->r, tail, 2) != GE_OK)
+        return short_read(jr);
+    if (how == BRIEF && crc != gus_get16(tail))
+        return GE_FORMAT;
+    e->data = body;
+    e->n = 0;
+    e->end = e->off + len + 4;
+    return GE_OK;
+}
+
+static int next(JrReader *jr, JrEntry *e, int how)
 {
     u8 lenb[2];
-    const u8 *p, *end;
+    u8 *body;
     u32 left;
     u16 len;
-    int k1, k2, k3;
 
     e->off = jr->base + io_rd_tell(&jr->r);
     if (e->off >= jr->limit)
@@ -296,35 +347,37 @@ static int next(JrReader *jr, u8 *body, JrEntry *e, int trust)
     len = gus_get16(lenb);
     if (len < BODY_MIN || len > JR_BODY_MAX - 2 || (u32)len + 4 > left)
         return GE_FORMAT;
+    if (len + 2U > doc_bufs->op_size) {
+        if (how != ALL)
+            return next_long(jr, e, len, how);
+        if (doc_op_grow() != GE_OK)
+            return GE_NOMEM;
+    }
+    body = doc_opbuf;
     if (io_read(&jr->r, body, (u16)(len + 2)) != GE_OK)
         return short_read(jr);
-    if (!(trust && body[0] == JR_OP) &&
+    if (!(how == PLACE && body[0] == JR_OP) &&
         gus_crc16(0xFFFF, body, len) != gus_get16(body + len))
         return GE_FORMAT;
-    e->kind = body[0];
-    e->flags = body[1];
-    p = body + 2;
-    end = body + len;
-    k1 = gus_vget(p, end, &e->rev);
-    p += k1;
-    k2 = gus_vget(p, end, &e->time);
-    p += k2;
-    k3 = gus_vget(p, end, &e->author);
-    p += k3;
-    if (k1 == 0 || k2 == 0 || k3 == 0)
+    e->data = take_head(e, body, body + len);
+    if (e->data == NULL)
         return GE_FORMAT;
-    e->data = p;
-    e->n = (u16)(end - p);
+    e->n = (u16)(body + len - e->data);
     e->end = e->off + len + 4;
     return GE_OK;
 }
 
-int jr_next(JrReader *jr, u8 *body, JrEntry *e)
+int jr_next(JrReader *jr, JrEntry *e)
 {
-    return next(jr, body, e, 0);
+    return next(jr, e, ALL);
 }
 
-int jr_skim(JrReader *jr, u8 *body, JrEntry *e)
+int jr_brief(JrReader *jr, JrEntry *e)
+{
+    return next(jr, e, BRIEF);
+}
+
+int jr_skim(JrReader *jr, JrEntry *e)
 {
     IoRd *r = &jr->r;
     const u8 *p = r->data + r->pos;
@@ -340,7 +393,7 @@ int jr_skim(JrReader *jr, u8 *body, JrEntry *e)
             return GE_OK;
         }
     }
-    return next(jr, body, e, 1);
+    return next(jr, e, PLACE);
 }
 
 int jr_get_state(const JrEntry *e, JrState *s)
@@ -378,7 +431,7 @@ int jr_tail(OsFile f, u32 end, JrEntry *e, JrState *st)
         return 0;
     for (n = SHORTEST; n <= SNAP_MAX; n++) {
         jr_rd_mem(&jr, tail + SNAP_MAX - n, n, end - n);
-        if (jr_next(&jr, doc_opbuf, e) == GE_OK && e->end == end &&
+        if (jr_next(&jr, e) == GE_OK && e->end == end &&
             e->kind == JR_SNAPSHOT && e->n == JR_ID)
             return jr_get_state(e, st);
     }
@@ -404,7 +457,7 @@ int jr_resync(OsFile f, u32 *off, u32 end)
                 continue;
             jr_rd_mem(&jr, doc_iobuf + i, (u16)GUS_MIN(n - i, SNAP_MAX),
                       *off + i);
-            if (jr_next(&jr, doc_opbuf, &e) == GE_OK && e.n == JR_ID) {
+            if (jr_next(&jr, &e) == GE_OK && e.n == JR_ID) {
                 *off += i;
                 return GE_OK;
             }
@@ -623,7 +676,7 @@ int doc_journal_dump(const char *journal_path, IoWr *w)
 
     if (rc != GE_OK)
         return rc;
-    while ((rc = jr_next(&jr, doc_opbuf, &e)) == GE_OK &&
+    while ((rc = jr_next(&jr, &e)) == GE_OK &&
            io_wr_err(w) == GE_OK)
         dump_entry(w, &e);
     tool_close(f);
@@ -647,7 +700,7 @@ int doc_journal_check(const char *journal_path, int repair, u32 *entries)
     rc = tool_open(journal_path, &f, &size, &jr);
     if (rc != GE_OK)
         return rc;
-    while ((rc = jr_next(&jr, doc_opbuf, &e)) == GE_OK)
+    while ((rc = jr_brief(&jr, &e)) == GE_OK)
         count++;
     tool_close(f);
     if (entries != NULL)

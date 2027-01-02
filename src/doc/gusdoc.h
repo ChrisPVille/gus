@@ -322,7 +322,10 @@ u32 doc_revision(const Doc *d);         /* operations applied, ever */
 /* Applies a bare (or full) operation: completes it, applies it to the
  * model, appends it to the journal buffer, records it for undo, and tells
  * the listeners. GE_PERM on a read-only document. On any error the model
- * is unchanged. */
+ * is unchanged. An operation of more than 4,096 bytes in full takes 8 KB of
+ * memory for the time of the call: GE_NOMEM. Up to that none is needed, but
+ * for what the model takes; only the inverse of a change of attributes may be
+ * that much longer. Undo and redo are the same. */
 int doc_apply(Doc *d, const u8 *op, u16 n, int flags);
 /* Undo / redo one step (a run of operations joined with DOC_JOIN).
  * GE_NOTFOUND when there is nothing to undo or redo. Undo is unlimited

@@ -11,7 +11,7 @@
 # MODULE_w: the same for what only some entries need in Calc, such as functions of
 # formulas, decimals and formats; it is read when they come.
 
-gusdoc: perform doc_apply put_names doc_tick undo_push doc_need_journal doc_notify \
+gusdoc: doc_say perform doc_apply put_names doc_tick undo_push doc_need_journal doc_notify \
 	undo_reserve doc_modified doc_journal_end doc_revision doc_read_only \
 	tick_journal undo_drop undo_entry undo_get step_range \
 	ring_alloc doc_undo_clear doc_flush doc_undo_break doc_model doc_type \

@@ -303,7 +303,7 @@ static void read_journal(Activity *v)
     if (rc == GE_OK)
         rc = jr_rd_open(&jr, v->j.f, v->pos, v->j.size);
     for (n = 0; n < ENTRIES && rc == GE_OK; n++) {
-        rc = jr_next(&jr, doc_opbuf, &e);
+        rc = jr_brief(&jr, &e);
         if (rc == GE_OK) {
             take_entry(v, &e);
             v->pos = e.end;

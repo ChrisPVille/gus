@@ -91,7 +91,7 @@ static int read_points(const char *jpath, const char *type, const FileId *id,
         os_close(f);
         return rc;
     }
-    while (rc == GE_OK && (rc = jr_skim(&jr, doc_opbuf, &e)) == GE_OK) {
+    while (rc == GE_OK && (rc = jr_skim(&jr, &e)) == GE_OK) {
         if (e.kind == JR_POINT) {
             p->pending = 1;
             p->temp = p->back = 0;

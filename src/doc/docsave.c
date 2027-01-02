@@ -22,16 +22,16 @@
 /* The operations from number i on cannot be applied again: memory that was
  * free a moment ago is not. They become undone for good, as if the user had
  * done that, so that the model, the journal and the windows agree. */
-static void take_lost(Doc *d, int i, u8 *buf)
+static void take_lost(Doc *d, int i, int in)
 {
     DocTake *t = d->take;
     int k, rc = GE_OK;
     u16 len = 0;
+    u8 *buf = NULL;
 
     for (k = t->n - 1; k >= i; k--) {
         if (rc == GE_OK)
-            rc = d->type->invert(t->data + t->at[k], t->len[k], buf,
-                                 DOC_OP_MAX, &len);
+            rc = doc_invert(d, t->data + t->at[k], t->len[k], in, &buf, &len);
         if (rc == GE_OK)
             rc = jr_append(&d->j, JR_OP, JRF_UNDO, d->rev + 1, d->clock,
                            d->author, buf, len);
@@ -49,7 +49,7 @@ static void take_lost(Doc *d, int i, u8 *buf)
 /* Applies those from number i on, which were undone for a slice, again.
  * Without memory for that the job gives up its own. Returns 0 if some are
  * lost; then there is no d->take any more. */
-static int take_again(Doc *d, int i, u8 *buf)
+static int take_again(Doc *d, int i, int in)
 {
     DocTake *t = d->take;
     int rc;
@@ -61,7 +61,7 @@ static int take_again(Doc *d, int i, u8 *buf)
             rc = d->type->apply(d->model, t->data + t->at[i], t->len[i]);
         }
         if (rc != GE_OK) {
-            take_lost(d, i, buf);
+            take_lost(d, i, in);
             mem_pfree(d->take);
             d->take = NULL;
             return 0;
@@ -72,9 +72,10 @@ static int take_again(Doc *d, int i, u8 *buf)
 
 /* Undoes the operations that were applied since the state being written. On
  * an error all that can be are applied again. */
-static int take_back(Doc *d, u8 *buf)
+static int take_back(Doc *d, int in)
 {
     DocTake *t = d->take;
+    u8 *buf;
     u16 len;
     int i, rc = GE_OK;
 
@@ -82,12 +83,12 @@ static int take_back(Doc *d, u8 *buf)
         return GE_OK;
     for (i = t->n; i > 0; i--) {
         len = 0;
-        rc = d->type->invert(t->data + t->at[i - 1], t->len[i - 1], buf,
-                             DOC_OP_MAX, &len);
+        rc = doc_invert(d, t->data + t->at[i - 1], t->len[i - 1], in, &buf,
+                        &len);
         if (rc == GE_OK)
             rc = d->type->apply(d->model, buf, len);
         if (rc != GE_OK) {
-            (void)take_again(d, i, buf);
+            (void)take_again(d, i, in);
             break;
         }
     }
@@ -150,7 +151,7 @@ static int take_read(Doc *d)
         rc = jr_write(&d->j);
     if (rc == GE_OK)
         rc = jr_rd_open(&jr, d->j.f, d->point, d->j.size);
-    while (rc == GE_OK && (rc = jr_next(&jr, doc_opbuf, &e)) == GE_OK) {
+    while (rc == GE_OK && (rc = jr_next(&jr, &e)) == GE_OK) {
         if (e.kind == JR_OP && take_fits(d->take, e.n))
             doc_take_add(d, e.data, e.n);
         else if (e.kind == JR_OP ||
@@ -160,6 +161,9 @@ static int take_read(Doc *d)
     }
     if (rc == GE_EOF)
         return GE_OK;
+    /* What fits into d->take is read without more memory. */
+    if (rc == GE_NOMEM && d->take != NULL)
+        rc = GE_TOOBIG;
     take_free(d);
     return rc;
 }
@@ -413,11 +417,11 @@ static int job_open(Doc *d, DocJob *job)
 
 /* Writes about `bytes` bytes of the state; with `all` until it is complete or
  * the user stops it. */
-static int job_step(Doc *d, DocJob *job, u16 bytes, int all, u8 *buf)
+static int job_step(Doc *d, DocJob *job, u16 bytes, int all, int in)
 {
     const DocSteps *st = d->type->steps;
     const int own = job->model == d->model;
-    int rc = own ? take_back(d, buf) : GE_OK;
+    int rc = own ? take_back(d, in) : GE_OK;
 
     if (rc != GE_OK)
         return rc;                  /* and perhaps there is no job */
@@ -446,7 +450,7 @@ static int job_step(Doc *d, DocJob *job, u16 bytes, int all, u8 *buf)
         if (rc == GE_OK)
             rc = GE_BUSY;
     }
-    if (own && !take_again(d, 0, buf))
+    if (own && !take_again(d, 0, in))
         return GE_NOMEM;
     /* All is written: the model is not needed any more, and changes in many
      * places need not wait for the disk. */
@@ -542,7 +546,7 @@ static int job_rename(Doc *d, DocJob *job)
 
 /* The next slice of the job. GE_BUSY: there is more. After anything else
  * there is no job; after GE_OK it is done. */
-static int job_slice(Doc *d, int all, u8 *buf)
+static int job_slice(Doc *d, int all, int in)
 {
     DocJob *job = d->job;
     int rc;
@@ -552,7 +556,7 @@ static int job_slice(Doc *d, int all, u8 *buf)
         rc = job_open(d, job);
         break;
     case JS_STEP:
-        rc = job_step(d, job, (u16)(all ? FAST_BYTES : STEP_BYTES), all, buf);
+        rc = job_step(d, job, (u16)(all ? FAST_BYTES : STEP_BYTES), all, in);
         break;
     case JS_SYNC:
         rc = job_sync(d, job);
@@ -579,12 +583,12 @@ static int job_slice(Doc *d, int all, u8 *buf)
 /* ---- the file of a save point ---- */
 
 /* The rest of the job in the foreground. */
-static int job_run(Doc *d, u8 *buf)
+static int job_run(Doc *d, int in)
 {
     int rc;
 
     do
-        rc = job_slice(d, 1, buf);
+        rc = job_slice(d, 1, in);
     while (rc == GE_BUSY);
     doc_say_end();
     return rc;
@@ -649,7 +653,7 @@ static int finish_copy(Doc *d)
         rc = job_start(d, JOB_FILE, d->point, d->point_ops, d->point_rev);
     if (rc == GE_OK) {
         d->job->model = v->model;
-        rc = job_run(d, doc_opfull);
+        rc = job_run(d, IN_FULL);
     }
     doc_say_end();
     doc_abandon(v);
@@ -673,7 +677,8 @@ int doc_finish(Doc *d)
     if (rc == GE_TOOBIG)
         rc = finish_copy(d);
     else if (rc == GE_OK)
-        rc = job_run(d, doc_opfull);
+        rc = job_run(d, IN_FULL);
+    doc_op_shrink();
     return file_done(d, rc);
 }
 
@@ -690,12 +695,12 @@ int doc_finish_all(void)
     return first;
 }
 
-void doc_take_room(Doc *d, u16 n, u8 *buf)
+void doc_take_room(Doc *d, u16 n, int in)
 {
     if (d->take == NULL || take_fits(d->take, n))
         return;
     if (d->job != NULL && d->job->kind == JOB_FILE && !d->leisure) {
-        (void)file_done(d, job_run(d, buf));
+        (void)file_done(d, job_run(d, in));
     } else if (d->job != NULL && d->job->kind == JOB_FILE) {
         doc_job_drop(d);        /* nobody asked for it: nobody waits for it */
     } else if (d->job != NULL) {
@@ -810,8 +815,8 @@ int doc_slice(Doc *d)
     }
     if (d->job != NULL) {
         rc = d->job->kind == JOB_FILE ? file_done(d, job_slice(d, 0,
-                                                               doc_opfull))
-                                      : job_slice(d, 0, doc_opfull);
+                                                               IN_FULL))
+                                      : job_slice(d, 0, IN_FULL);
         if (rc != GE_BUSY && d->job == NULL && d->point == 0)
             take_free(d);
         return rc == GE_BUSY || (rc == GE_OK && !d->shrunk);
@@ -1046,7 +1051,7 @@ static int can_stage(Doc *d)
         return 0;
     /* A file that only waits for its name gets it now. */
     if (d->job != NULL && d->job->step == JS_RENAME)
-        (void)file_done(d, job_slice(d, 0, doc_opfull));
+        (void)file_done(d, job_slice(d, 0, IN_FULL));
     doc_stop_slices(d);
     if (take_start(d) != GE_OK)
         return 0;
@@ -1241,7 +1246,7 @@ static int back_to_point(Doc *d)
     else
         rc = GE_OK;
     if (rc == GE_OK)
-        rc = take_back(d, doc_opfull);
+        rc = take_back(d, IN_FULL);
     else
         rc = doc_go_back(d, &d->j, d->point, d->j.size, 0);
     return rc;
@@ -1257,7 +1262,7 @@ void doc_settle_point(Doc *d, int drop)
     }
     /* What was not saved goes first, so that nothing brings it back. */
     if (d->job != NULL && d->job->step == JS_RENAME)
-        (void)file_done(d, job_slice(d, 0, doc_opfull));
+        (void)file_done(d, job_slice(d, 0, IN_FULL));
     if (d->point == 0)
         return;
     rc = jr_write(&d->j);

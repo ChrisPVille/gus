@@ -117,7 +117,7 @@ where the result is different it is given.
   .OVL files beside it. Write from 720 KB would need rarer sections moved out of GUS.EXE into an .OVL file, and a manager that
   finds that on the second disk; the owner calls it nice to have (phase0/decisions.md). LT-7 says two disks for the set of
   720 KB, it has three.
-- Memory on DOS: 281 KB are free in emu2 with an empty document in Write, 264 are needed (`make room-dos`). A module that nobody
+- Memory on DOS: 292 KB are free in emu2 with an empty document in Write, 264 are needed (`make room-dos`). A module that nobody
   opens still costs up to 6.4 KB, mostly string constants. A dialog opened over a document
   costs 5-10 loads of overlays.
 - Locks are files and can go stale. PCs that share a drive need different `GUSHOST` settings, or each treats
