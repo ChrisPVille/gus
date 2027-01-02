@@ -379,8 +379,10 @@ static const char *example(int i)
         m.u.password.rounds = lev == LARGE ? LK_ROUNDS_MAX : N(16);
         some(m.u.password.stored, 0xD0, 16);
         some(m.u.password.server, 0xE0, 16);
-        return "1A 00 2A 07" SALT "10" SIXTEEN
-               "E0E1E2E3E4E5E6E7E8E9EAEBECEDEEEF";
+        some(m.u.password.check, 0xF0, 16);
+        return "1A 00 3A 07" SALT "10" SIXTEEN
+               "E0E1E2E3E4E5E6E7E8E9EAEBECEDEEEF"
+               "F0F1F2F3F4F5F6F7F8F9FAFBFCFDFEFF";
     case 24:
         K(LK_OPEN, 3, C);
         open_it(0);
@@ -552,6 +554,16 @@ static const char *example(int i)
         K(LK_TEXT, 0, S);
         m.u.text = T("Links (5 of 16)", 0, 5000);
         return "1C 00 11 07 0F'Links (5 of 16)'";
+    case 58:
+        K(LK_AUTH, 0, C);
+        m.u.auth.step = 5;
+        return "02 00 01 05";
+    case 59:
+        K(LK_AUTH, 0, S);
+        m.u.auth.step = 6;
+        m.u.auth.name = T("piet", 1, 16);
+        m.u.auth.flags = B(LK_AUTH_ADMIN);
+        return "02 00 07 06 04'piet' 02";
     }
     return NULL;
 #undef K
@@ -650,7 +662,7 @@ static void t_bytes(void)
         CHECK_EQ(understood(&r, side), GE_OK);
         lk_reader_close(&rd);
     }
-    CHECK_EQ(i, 58);
+    CHECK_EQ(i, 60);
 }
 
 /* Every kind in three sizes and for two sizes of frames. */
@@ -826,7 +838,7 @@ static void t_splits(void)
 
     pieces = (int)n;
     whole = read_all(n, &count);
-    CHECK_EQ(count, 58 + 4 + 1);
+    CHECK_EQ(count, 60 + 4 + 1);
     for (pieces = 1; pieces < 40; pieces += EVERY) {
         CHECK_EQ(read_all(n, &c), whole);
         CHECK_EQ(c, count);
@@ -1003,7 +1015,12 @@ static void t_values(void)
     CHECK_EQ(GET(LK_AUTH, 0, S, "\002" "12345678\201\010" "12345678"),
              GE_FORMAT);
     CHECK_EQ(GET(LK_PASSWORD, 0, C, "\001" "12345678\201\010"
-                 "0123456789abcdef0123456789abcdef"), GE_FORMAT);
+                 "0123456789abcdef0123456789abcdef0123456789abcdef"), GE_FORMAT);
+    /* One byte of the check is missing. */
+    CHECK_EQ(GET(LK_PASSWORD, 0, C, "\001" "12345678\020"
+                 "0123456789abcdef0123456789abcdef0123456789abcdef"), GE_OK);
+    CHECK_EQ(GET(LK_PASSWORD, 0, C, "\001" "12345678\020"
+                 "0123456789abcdef0123456789abcdef0123456789abcde"), GE_FORMAT);
     /* Texts longer than the message, by one and by far. */
     CHECK_EQ(GET(LK_BYE, 0, C, "\001\003ab"), GE_FORMAT);
     CHECK_EQ(GET(LK_BYE, 0, C, "\001\377\377\377\377\017ab"), GE_FORMAT);
@@ -1034,7 +1051,11 @@ static void t_values(void)
              GE_FORMAT);
     /* The login: a step that the other side takes, one that there is not. */
     CHECK_EQ(GET(LK_AUTH, 0, S, "\003" "0123456789abcdef"), GE_FORMAT);
-    CHECK_EQ(GET(LK_AUTH, 0, C, "\005" "0123456789abcdef"), GE_FORMAT);
+    CHECK_EQ(GET(LK_AUTH, 0, C, "\007" "0123456789abcdef"), GE_FORMAT);
+    CHECK_EQ(GET(LK_AUTH, 0, S, "\005"), GE_FORMAT);
+    CHECK_EQ(GET(LK_AUTH, 0, C, "\006\001a\000"), GE_FORMAT);
+    CHECK_EQ(GET(LK_AUTH, 0, S, "\006\001a"), GE_FORMAT);
+    CHECK_EQ(GET(LK_AUTH, 0, S, "\006\001,\000"), GE_FORMAT);
     /* HELLO: not GUS, a frame of 255, no None among the protections. */
 #define HELLO(a, b, f, p) "GU" a b f "\200\340\001\000\000\000" p \
     "\001\000\001\001\000\000"

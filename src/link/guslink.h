@@ -132,21 +132,25 @@ typedef struct LkHelloS {
 } LkHelloS;
 
 typedef struct LkAuth {
-    u8 step;                    /* 1 to 4, and what belongs to it: */
-    LkStr name;                 /* 1 */
+    u8 step;                    /* 1 to 6, and what belongs to it: */
+    LkStr name;                 /* 1, 6 */
     u8 number[8];               /* 1, 2: Nc, Ns */
     u8 salt[8];                 /* 2 */
     u32 rounds;                 /* 2: n, at most LK_ROUNDS_MAX */
     u8 proof[16];               /* 3, 4 */
-    u8 flags;                   /* 4: LK_AUTH_* */
+    u8 flags;                   /* 4, 6: LK_AUTH_* */
 } LkAuth;
 #define LK_AUTH_CHANGE 1        /* the password must be changed */
 #define LK_AUTH_ADMIN 2
+/* The logins of HELLO. */
+#define LK_LOGIN_PASS 1         /* 2.1: steps 1 to 4 */
+#define LK_LOGIN_ACCOUNT 2      /* 2.6: steps 5 and 6 */
 
 typedef struct LkPassword {
     u8 salt[8];
     u32 rounds;
     u8 stored[16], server[16];  /* SK and VK, covered (2.3) */
+    u8 check[16];
 } LkPassword;
 
 typedef struct LkOpen {
