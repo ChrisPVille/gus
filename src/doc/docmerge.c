@@ -1158,6 +1158,7 @@ static int was_theirs(Doc *d, DocMerge *m, DocMsg *c)
 {
     const int news = c->rev > m->last && c->seq == 0;
     const DocCo *co = d->type->co;
+    const u16 steps = doc_ops_steps(&c->ops);
     u16 i, at;
     int rc;
 
@@ -1195,7 +1196,7 @@ static int was_theirs(Doc *d, DocMerge *m, DocMsg *c)
         }
     }
     if (rc == GE_OK && news)
-        m->theirs = (u16)(m->theirs + 1);
+        m->theirs = (u16)(m->theirs + steps);
     return rc;
 }
 
@@ -1398,8 +1399,11 @@ static int give_all(DocMerge *m)
     m->of[0] = '\0';
     m->nnotes = m->both = m->theirs = 0;
     for (i = 0; rc == GE_OK && i < m->items; i++) {
-        rc = item_get(m, &pos, &c, who, 1);
-        m->theirs = (u16)(m->theirs + (c.seq == 0 && c.rev > m->last));
+        rc = item_get(m, &pos, &c, who, 0);
+        if (rc == GE_OK && c.seq == 0 && c.rev > m->last)
+            m->theirs = (u16)(m->theirs + doc_ops_steps(&c.ops));
+        if (rc == GE_OK)
+            item_free(&c);
     }
     return rc;
 }
