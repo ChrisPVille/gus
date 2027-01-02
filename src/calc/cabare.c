@@ -584,6 +584,98 @@ static int co_lost(void *model, int what, const u8 *key, u16 klen,
     }
 }
 
+/* Whether two CELLS, both bare, have a cell in common. */
+static int have_cell(const u8 *a, u16 an, const u8 *b, u16 bn)
+{
+    u16 look[CA_OPLOOKS], look2[CA_OPLOOKS];
+    CaRaw r, o;
+    CaRawPart c;
+    u32 key, other, low = 0xFFFFFFFFUL, high = 0;
+
+    ca_raw_begin(&r, a, an, look);
+    while (ca_raw_place(&r, &key)) {
+        ca_raw_part(&r, &c);
+        low = GUS_MIN(low, key);
+        high = GUS_MAX(high, key);
+    }
+    ca_raw_begin(&o, b, bn, look2);
+    while (ca_raw_place(&o, &other)) {
+        ca_raw_part(&o, &c);
+        if (other < low || other > high)
+            continue;
+        ca_raw_begin(&r, a, an, look);
+        while (ca_raw_place(&r, &key)) {
+            if (key == other)
+                return 1;
+            ca_raw_part(&r, &c);
+        }
+    }
+    return r.bad || o.bad;
+}
+
+/* Cells that are not to be leave every other one where it is, and a property its
+ * neighbours. Everything behind another change refers to the sheet as it would
+ * have been; and so that the places of what is gone stay comparable, a change
+ * that moves cells goes with the first of these. */
+static int co_needs(const u8 *gone, u16 gn, u8 gflags, const u8 *op, u16 n)
+{
+    const u8 k = (u8)(gone[0] & ~(CO_REV | CO_BARE)),
+             m = (u8)(op[0] & ~(CO_REV | CO_BARE));
+
+    if (gn < 3 || n < 3)
+        return 1;
+    /* Rows or columns that go leave #REF! where a formula, on any sheet, or a name
+     * means them, and the editor puts next to that what was there. For one that it
+     * did not see, as this was in its place, nobody has done so, and the change
+     * could not be taken back. */
+    if (m == CO_SHIFT && (k == CO_CELLS || k == CO_NAME))
+        return 1;
+    if (k == CO_NAME || m == CO_NAME)
+        return k == m && gus_get16(gone + 1) == gus_get16(op + 1);
+    if (gone[1] != op[1] || (gflags & DOC_DERIVED))
+        return 0;
+    if (k == CO_PROP)
+        return m == CO_PROP && gone[2] == op[2] && n >= op[2] + 3 &&
+               gn >= op[2] + 3 && memcmp(gone + 3, op + 3, op[2]) == 0;
+    if (k == CO_CELLS && m == CO_CELLS)
+        return have_cell(gone, gn, op, n);
+    return !((k == CO_CELLS || k == CO_COLS) &&
+             (m == CO_PROP || (k != m && (m == CO_CELLS || m == CO_COLS))));
+}
+
+static void co_about(void *model, const u8 *op, u16 n, char *buf, u16 size)
+{
+    const u8 k = (u8)(op[0] & ~(CO_REV | CO_BARE));
+    const CaSheet *s = n < 2 || k == CO_NAME ? NULL
+                                             : ca_sheet((CaBook *)model, op[1]);
+
+    if (s != NULL)
+        (void)gus_strlcpy(buf, s->name, size);
+}
+
+/* Takes the numbers of a new sheet, name or property out of the grants. */
+static void co_used(void *model, const u8 *op, u16 n)
+{
+    const CaBook *b = (const CaBook *)model;
+    const u8 k = (u8)(op[0] & ~(CO_REV | CO_BARE));
+    char key[24];
+    u16 i, no = 0;
+
+    if (k == CO_SHEET && n > 2)
+        ca_grant_used(b, CA_GRANT_SHEET, op[1]);
+    if (k == CO_NAME && n > 3)
+        ca_grant_used(b, CA_GRANT_NAME, gus_get16(op + 1));
+    if (k != CO_PROP || n < 3 || op[2] >= sizeof key || n < op[2] + 3)
+        return;
+    for (i = 0; i < op[2] && (op[3 + i] < '0' || op[3 + i] > '9'); i++)
+        key[i] = (char)op[3 + i];
+    key[i] = '\0';
+    for (; i < op[2] && op[3 + i] >= '0' && op[3 + i] <= '9'; i++)
+        no = (u16)(10 * no + op[3 + i] - '0');
+    ca_grant_used(b, key, no);
+}
+
 const DocCo ca_co = {
-    co_share, NULL, NULL, NULL, NULL, NULL, NULL, co_cut, co_clash, co_lost
+    co_share, NULL, NULL, NULL, NULL, NULL, NULL, co_cut, co_clash, co_lost,
+    NULL, NULL, co_needs, co_about, co_used
 };

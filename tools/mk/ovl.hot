@@ -28,7 +28,7 @@ doclink_h: doc_link_did join_last undo_put undo_put_inverse undo_room trim last_
 docxf_h: doc_ops_free doc_ops_at ops_room ops_put doc_ops_add doc_ops_bare
 gusdoc_h: doc_invert
 docjrnl_h: jr_server
-docsync_h: doc_names_out all_words word_seen copy_op
+docsync_h: doc_names_out has_words copy_op
 cabare_h: ca_op_bare bare_raw sides_at side_end ca_raw_begin pass ca_raw_place ca_raw_part \
 	ca_raw_key ca_raw_put
 docsave: doc_saving doc_save_error

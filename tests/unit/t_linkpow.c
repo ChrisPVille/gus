@@ -23,6 +23,7 @@ static u8 op[DOC_OP_MAX];
 /* Of the two that are looked at: the client 0, and the server. */
 static u32 sum_at[2][REVS];
 static u32 looked, back_cut;
+static int others_last;             /* the last change of client 0 was not his */
 
 static int which(const Doc *d)
 {
@@ -34,6 +35,8 @@ static void heard(void *ctx, Doc *d, const u8 *p, u16 n, int origin)
     const int i = which(d);
 
     CHECK(doc_revision(d) < REVS);
+    if (i == 0)
+        others_last = origin == DOC_FROM_REMOTE;
     if (i >= 0 && doc_revision(d) < REVS)
         sum_at[i][doc_revision(d)] = doc_type(d)->checksum(doc_model(d));
 }
@@ -133,7 +136,8 @@ static void look(Doc *d, u32 most)
     CHECK(rev < REVS && rev <= doc_revision(d));
     if (rev < REVS)
         CHECK_EQ(doc_type(x)->checksum(doc_model(x)), sum_at[i][rev]);
-    if (most >= d->j.size)
+    /* A revision of the server at the end is fetched once more. */
+    if (most >= d->j.size && (i != 0 || !others_last))
         CHECK_EQ(rev, doc_revision(d));
     /* It can be worked on, and attached, if it is not yet. */
     CHECK(doc_link(x) == NULL);

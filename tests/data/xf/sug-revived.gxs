@@ -1,5 +1,5 @@
 %gus session 1
-# A suggestion without text is not in a file: who has loaded that gets all of it with an undo, and with another range
+# A suggestion without text: who loads the document anew gets it, and it comes back with an undo or another range
 type write
 clients 2
 grant 1 cmt 10 19

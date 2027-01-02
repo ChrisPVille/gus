@@ -52,7 +52,8 @@ VERSION = 1
 TYPES = ["write", "calc", "records"]
 RESULTS = {1: "taken", 2: "refused", 3: "stale", 4: "had", 5: "joined", 6: "nothing",
            17: "note", 18: "back", 19: "gone", 20: "kept", 21: "broken", 22: "diverged",
-           23: "away", 24: "full"}
+           23: "away", 24: "merged",
+           25: "later"}
 WHY = {0: "transform", 1: "nomem", 3: "notfound", 4: "exists", 6: "format", 8: "range",
        9: "toobig", 10: "role", 11: "unsupported", 18: "noids"}
 NUMBER = {v: k for k, v in RESULTS.items()}

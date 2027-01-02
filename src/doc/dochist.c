@@ -6,6 +6,7 @@
  * on disk gives the document as it was then; a save point later than the file
  * is reached by applying them. */
 #include "doc_int.h"
+#include "doclink.h"
 #include "guscore.h"
 #include <string.h>
 
@@ -986,7 +987,8 @@ static int slice_copy(Doc *d, DocShrink *q)
 int doc_shrink_due(Doc *d)
 {
     if (!d->shrunk &&
-        (d->served || d->hist_max == 0 || d->sess_start <= d->hist_max))
+        (d->served || d->hist_max == 0 || d->sess_start <= d->hist_max ||
+         doc_unsettled(d)))
         d->shrunk = 1;
     return !d->shrunk;
 }

@@ -971,7 +971,7 @@ static void s_stale(void)
     int i;
 
     h_open("stale", WRITE, 2, "Too far behind for the server: on a live line he sends "
-           "once more, after a break he gets the document anew");
+           "once more, after a break it has the batches from its journal");
     line("limit 3 10");
     doc_srv_limit(xf_s, 3, 10);
     does(0, "i 0 a");
@@ -994,9 +994,9 @@ static void s_stale(void)
     h_mend(0);
     h_serve(0, SES_HOW_PLAIN);
     h_take(0, SES_HOW_PLAIN);
-    CHECK_EQ(doc_link(xf_c[0].d)->state, DOC_S_LOST);
-    h_anew(0);
+    CHECK_EQ(doc_link(xf_c[0].d)->state, DOC_S_RESYNC);
     h_quiet("text=xa");
+    CHECK_EQ(doc_link(xf_c[0].d)->state, DOC_S_SYNCED);
     h_close();
 }
 
@@ -1027,15 +1027,15 @@ static void s_catchup(void)
 
 static void s_revived(void)
 {
-    h_open("sug-revived", WRITE, 2, "A suggestion without text is not in a file: who "
-           "has loaded that gets all of it with an undo, and with another range");
+    h_open("sug-revived", WRITE, 2, "A suggestion without text: who loads the "
+           "document anew gets it, and it comes back with an undo or another range");
     h_grant(0, "cmt", 10, 19);
     does(0, "i 0 abc;gi 1 X");
     h_quiet("text=aXbc");
     does(0, "d 1 1");
     h_quiet("text=abc");
     h_anew(1);
-    CHECK_EQ(tx_cmt_count((TxDoc *)doc_model(xf_c[1].d)), 0);
+    CHECK_EQ(tx_cmt_count((TxDoc *)doc_model(xf_c[1].d)), 1);
     h_undo(0, 0);
     h_quiet("text=aXbc;#10=1-2:");
     does(0, "d 1 1");

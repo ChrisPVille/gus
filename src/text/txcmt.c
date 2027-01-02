@@ -236,6 +236,20 @@ int tx_cmt_grant(TxDoc *d, u16 first, u16 n)
     return GE_OK;
 }
 
+void tx_cmt_grant_used(TxDoc *d, u16 id)
+{
+    TxImpl *m = TX_IMPL(d);
+    u16 i, k;
+
+    for (i = 0; i < m->ngrants; i++) {
+        k = (u16)(id - m->grant[i].at);
+        if (id >= m->grant[i].at && k < m->grant[i].n) {
+            m->grant[i].at = (u16)(id + 1);
+            m->grant[i].n = (u16)(m->grant[i].n - k - 1);
+        }
+    }
+}
+
 u16 tx_cmt_grant_left(const TxDoc *d)
 {
     const TxImpl *const m = TX_IMPL(d);
@@ -1212,6 +1226,24 @@ static void clear_marks(const TxDoc *d, const TxCmts *t)
     }
 }
 
+/* A suggestion without text, number i, that a shared document still needs gets
+ * the text it had. */
+static int keep_void(TxCmts *t, u16 i)
+{
+    TxBody *was = t->c[i].body;
+    const char *text = was->s + strlen(was->s) + 1;
+
+    if (*text != TX_VOID)
+        return 0;
+    t->c[i].body = NULL;
+    if (load_body(t, i, was->s, text + 1) != GE_OK) {
+        t->c[i].body = was;
+        return 0;
+    }
+    drop_body(was);
+    return 1;
+}
+
 void tx_cmts_loaded(TxDoc *d)
 {
     TxCmts *t = TX_IMPL(d)->cmts;
@@ -1232,7 +1264,8 @@ void tx_cmts_loaded(TxDoc *d)
             x->to = x->from;
         x->to = GUS_MIN(x->to, limit(x, len));
         x->from = GUS_MIN(x->from, x->to);
-        if (x->body == NULL || ((x->flags & TXC_SUG) && x->from == x->to))
+        if (x->body == NULL || ((x->flags & TXC_SUG) && x->from == x->to &&
+                                !keep_void(t, i)))
             take_out(t, i);
     }
     if (t->nsug != had)
@@ -1243,7 +1276,8 @@ void tx_cmts_loaded(TxDoc *d)
 #define ORDER_POS(t, e) \
     ((e) & 1 ? 2 * (t)->c[(e) >> 1].to : 2 * (t)->c[(e) >> 1].from + 1)
 
-const u16 *tx_cmts_order(TxCmts *t, u16 *n)
+/* void_too: with suggestions that have no text left. */
+const u16 *tx_cmts_order(TxCmts *t, u16 *n, int void_too)
 {
     u16 *order = (u16 *)&t->c[t->cap];
     const TxCmt *x;
@@ -1252,7 +1286,8 @@ const u16 *tx_cmts_order(TxCmts *t, u16 *n)
 
     tx_cmts_settle(t);
     for (i = 0, x = t->c; i < t->n; i++, x++) {
-        if (TX_REPLY(x) || ((x->flags & TXC_SUG) && x->from == x->to))
+        if (TX_REPLY(x) ||
+            (!void_too && (x->flags & TXC_SUG) && x->from == x->to))
             continue;
         order[m++] = (u16)(2 * i);
         if (x->from < x->to)

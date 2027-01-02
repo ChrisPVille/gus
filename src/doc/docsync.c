@@ -8,9 +8,7 @@
 
 /* ================= applying a list ================= */
 
-/* A copy of the operation at off in a block of its own; the offset of the next
- * one in *next. */
-static u8 *copy_op(const DocOps *l, u16 off, u16 *n, u8 *flags, u16 *next)
+u8 *doc_ops_copy(const DocOps *l, u16 off, u16 *n, u8 *flags, u16 *next)
 {
     const u8 *op;
     u8 *buf = NULL;
@@ -42,7 +40,7 @@ static int apply_cut(Doc *d, const u8 *op, u16 n, int jflags, u32 author,
     if (rc == GE_OK && half == NULL)
         rc = GE_NOMEM;
     while (rc == GE_OK && todo.n > 0) {
-        buf = copy_op(&todo, 0, &n, &flags, &off);
+        buf = doc_ops_copy(&todo, 0, &n, &flags, &off);
         if (buf == NULL) {
             rc = GE_NOMEM;
             break;
@@ -64,7 +62,7 @@ static int apply_cut(Doc *d, const u8 *op, u16 n, int jflags, u32 author,
         mem_pfree(buf);
         /* What is left comes behind the halves. */
         while (rc == GE_OK && off < todo.len) {
-            buf = copy_op(&todo, off, &n, &flags, &off);
+            buf = doc_ops_copy(&todo, off, &n, &flags, &off);
             rc = buf != NULL ? doc_ops_add(&next, buf, n, 0) : GE_NOMEM;
             mem_pfree(buf);
         }
@@ -108,7 +106,7 @@ int doc_apply_list(Doc *d, const DocOps *x, int jflags, u32 author,
     int rc = GE_OK, jf;
 
     while (rc == GE_OK && off < x->len) {
-        buf = copy_op(x, off, &n, &flags, &off);
+        buf = doc_ops_copy(x, off, &n, &flags, &off);
         if (buf == NULL)
             return off == 0 ? GE_FORMAT : GE_NOMEM;
         jf = jflags | (flags & DOC_JOIN ? JRF_JOIN : 0) |
@@ -164,7 +162,7 @@ static int all_words(DocOps *l, const DocCo *co,
     int rc = GE_OK;
 
     for (; rc == GE_OK && off < l->len; off = next) {
-        buf = copy_op(l, off, &n, &flags, &next);
+        buf = doc_ops_copy(l, off, &n, &flags, &next);
         if (buf == NULL)
             return next == 0 ? GE_FORMAT : GE_NOMEM;
         rc = co->words(buf, n, fn, w);
@@ -178,6 +176,32 @@ static int all_words(DocOps *l, const DocCo *co,
     return rc;
 }
 
+/* Whether an operation of the list may hold the number of a name. What the type
+ * cannot tell is found by going through them. */
+static int has_words(const DocOps *l, const DocCo *co)
+{
+    const u8 *p, *op;
+    u8 flags;
+    u16 off = 0, n;
+    int k = 0;
+
+    if (co->look == NULL)
+        return l->len > 0;
+    if (l->len == 0)
+        return 0;
+    p = (const u8 *)mem_lock(l->h);
+    while (k == 0 && off < l->len) {
+        off = doc_ops_at(p, l->len, off, &op, &n, &flags);
+        k = off != 0 ? co->look(op, n) : GE_FORMAT;
+        if (k > 0)
+            k &= DOC_LOOK_WORDS;
+        if (off == 0)
+            break;
+    }
+    mem_unlock(l->h);
+    return k != 0;
+}
+
 int doc_names_in(Doc *d, DocOps *l, const DocOps *names)
 {
     const DocCo *co = d->type->co;
@@ -188,7 +212,7 @@ int doc_names_in(Doc *d, DocOps *l, const DocOps *names)
     Words *w;
     int rc = GE_OK, i;
 
-    if (co->words == NULL)
+    if (co->words == NULL || !has_words(l, co))
         return GE_OK;
     w = (Words *)mem_palloc(sizeof *w);
     if (w == NULL)
@@ -217,7 +241,7 @@ int doc_names_in(Doc *d, DocOps *l, const DocOps *names)
     return rc;
 }
 
-int doc_names_out(Doc *d, const DocOps *l, DocOps *names)
+static int names_of(Doc *d, const DocOps *l, DocOps *names)
 {
     const DocCo *co = d->type->co;
     DocOps same = *l;               /* word_seen changes nothing */
@@ -227,13 +251,13 @@ int doc_names_out(Doc *d, const DocOps *l, DocOps *names)
     int rc, i;
     u16 n;
 
-    if (co->words == NULL)
-        return GE_OK;
     w = (Words *)mem_pcalloc(sizeof *w);
     if (w == NULL)
         return GE_NOMEM;
     rc = all_words(&same, co, word_seen, w);
     for (i = 0; i < 256 && rc == GE_OK; i++) {
+        if (w->seen[i >> 3] == 0)
+            i |= 7;
         if (!(w->seen[i >> 3] & (1 << (i & 7))))
             continue;
         s = co->word(d->model, i);
@@ -250,9 +274,16 @@ int doc_names_out(Doc *d, const DocOps *l, DocOps *names)
     return rc;
 }
 
+int doc_names_out(Doc *d, const DocOps *l, DocOps *names)
+{
+    const DocCo *co = d->type->co;
+
+    return co->words != NULL && has_words(l, co) ? names_of(d, l, names) : GE_OK;
+}
+
 /* ================= authors ================= */
 
-int doc_who(Doc *d, DocWho *w, const char *name, u32 *index)
+int doc_author_of(Doc *d, const char *name, u32 *index)
 {
     char want[32];
     JrReader jr;
@@ -263,12 +294,6 @@ int doc_who(Doc *d, DocWho *w, const char *name, u32 *index)
     int k, rc;
 
     (void)gus_strlcpy(want, name[0] != '\0' ? name : "?", sizeof want);
-    for (k = 0; k < w->n; k++)
-        if (strcmp(w->name[k], want) == 0) {
-            *index = w->index[k];
-            return GE_OK;
-        }
-    /* The journal knows him, perhaps: once for each who joins. */
     rc = jr_write(&d->j);
     if (rc == GE_OK)
         rc = jr_rd_open(&jr, d->j.f, 0, d->j.size);
@@ -298,15 +323,48 @@ int doc_who(Doc *d, DocWho *w, const char *name, u32 *index)
         found = next;
         rc = doc_put_name(d, found, want);
     }
+    *index = found;
+    return rc;
+}
+
+int doc_who(Doc *d, DocWho *w, const char *name, u32 *index)
+{
+    DocWhoOne *one;
+    char want[32];
+    u8 k;
+    int rc;
+
+    (void)gus_strlcpy(want, name, sizeof want);
+    for (k = 0; k < w->n; k++)
+        if (strcmp(w->one[k].name, want) == 0) {
+            *index = w->one[k].index;
+            return GE_OK;
+        }
+    rc = doc_author_of(d, name, index);
     if (rc != GE_OK)
         return rc;
-    memcpy(w->name[w->next], want, sizeof want);
-    w->index[w->next] = found;
-    w->next = (u8)((w->next + 1) % DOC_WHO);
-    if (w->n < DOC_WHO)
-        w->n++;
-    *index = found;
+    if (w->n == w->room && w->room < DOC_WHO) {
+        one = (DocWhoOne *)mem_palloc((u16)((w->room + 4) * sizeof *one));
+        if (one == NULL)
+            return GE_OK;               /* then the journal is asked again */
+        if (w->n > 0)
+            memcpy(one, w->one, w->n * sizeof *one);
+        mem_pfree(w->one);
+        w->one = one;
+        w->room = (u8)(w->room + 4);
+    }
+    k = w->n < w->room ? w->n++ : w->next;
+    if (w->n == DOC_WHO)
+        w->next = (u8)((k + 1) % DOC_WHO);
+    memcpy(w->one[k].name, want, sizeof want);
+    w->one[k].index = *index;
     return GE_OK;
+}
+
+void doc_who_free(DocWho *w)
+{
+    mem_pfree(w->one);
+    memset(w, 0, sizeof *w);
 }
 
 /* ================= for the transform ================= */
@@ -356,9 +414,8 @@ void doc_note_put(DocOps *l, int what, const u8 *key, u16 klen, const u8 *value,
 
 /* ================= resync ================= */
 
-/* The undo steps of a list, more or less: what an operation of a colleague has
- * cut in two counts once. */
-static u16 steps_in(const DocOps *l)
+/* What an operation of a colleague has cut in two counts once. */
+u16 doc_ops_steps(const DocOps *l)
 {
     const u8 *p;
     u16 off, k = 0;
@@ -380,15 +437,15 @@ void doc_resync(Doc *d, int why, const char *who)
     const u32 from = l->clean_off, to = doc_journal_end(d);
     int rc = from != 0 ? GE_OK : GE_NOTFOUND;
 
-    l->back_steps = (u16)(l->back_steps + steps_in(&l->fly) +
-                          steps_in(&l->buf));
+    l->back_steps = (u16)(l->back_steps + doc_ops_steps(&l->fly) +
+                          doc_ops_steps(&l->buf));
     l->back_why = (u8)(why < 0 ? -why : 0);
     (void)gus_strlcpy(l->back_who, who, sizeof l->back_who);
     if (rc == GE_OK)
         rc = jr_server(&d->j, d->rev, d->clock, d->author, JRS_BACK, 1,
                        l->clean_rev, 0, 0);
     if (rc == GE_OK)
-        rc = doc_take_back(d, from, to);
+        rc = doc_take_back(d, from, to, DOC_P_RESYNC);
     if (rc == GE_OK)
         rc = jr_server(&d->j, d->rev, d->clock, d->author, JRS_CLEAN, 1,
                        l->clean_rev, 0, 0);
