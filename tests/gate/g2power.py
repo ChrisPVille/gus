@@ -482,8 +482,10 @@ class Power:
     def run(self):
         try:
             if not self.prepare():
-                self.line("-", "two-stage save", None, "%s saves in one piece: the file is complete when Saved "
-                          "shows, there is no window" % self.kind.module)
+                # Write and Calc both rewrite in slices. Seeing none is a fault of the save or
+                # of its message, and nothing below would have been tried.
+                self.line("-", "two-stage save", False, "%s showed no rewrite after Saved: "
+                          "the cuts were not tried" % self.kind.module)
                 return self.lines
         except (Bad, KeyError) as e:
             self.line("no failure", "preparation", False, "%s\n%s" % (e, s.screen if (s := self.last) else ""))
