@@ -110,6 +110,12 @@ typedef struct RecScan RecScan;
 typedef struct RecIx RecIx;
 typedef struct RecOut RecOut;
 
+/* Ids for new records that a server has handed out (rec_grant). */
+typedef struct RecGrant {
+    u32 at, n;                  /* the next one, and how many are left */
+} RecGrant;
+#define REC_GRANTS 4
+
 struct RecSet {
     RecSet *self;               /* for calls that finish the scan of a const
                                  * set */
@@ -126,6 +132,9 @@ struct RecSet {
     u8 told;                    /* the user knows about err */
     RecSort sort;               /* the order of the file */
     u32 rev, next;              /* next: id for a new record */
+    RecGrant grant[REC_GRANTS];
+    u8 ngrants;
+    u8 granted;                 /* new ids come from there, and not from next */
     u32 hit;                    /* the record added or changed last */
     MemH page[REC_PAGES];
     u16 top;                    /* numbers below were used */
@@ -298,6 +307,17 @@ void rec_drop(RecSet *s, RecNo no);
 /* rec_find() among the records that are known. */
 RecNo rec_look(const RecSet *s, u32 id);
 
+/* Whether one of the n ids from id on is in use. All records are known. */
+int rec_any(const RecSet *s, u32 id, u16 n);
+/* The id for a new record. GE_NOIDS. */
+int rec_ids_one(RecSet *s, u32 *id);
+/* For a bulk: the first id and how many follow it. All ids of one RecBulk are
+ * from one grant, the largest: modules count on them going up by one. *end
+ * keeps which one it is, 0 at first. */
+int rec_ids_bulk(RecSet *s, u32 *end, u32 *id, u32 *n);
+/* Records with these ids were added, here or elsewhere. */
+void rec_ids_used(RecSet *s, u32 id, u16 n);
+
 /* rec_lock() and rec_col() are in gusrec.h. The byte at the end given to
  * rec_col() must be one of REC_ENDS; it returns the end if there are fewer
  * columns. */
@@ -420,6 +440,9 @@ int rec_view_again(const RecView *v);
  *
  *   'A' id bytes               add a record
  *   'D' id [bytes]             delete; the full form has what it deletes
+ *   'B' id bytes               add many, a line each, with the ids from id up
+ *   'C' id bytes               delete those again; the full form has the bytes
+ *                              that are there now
  *   's' id field new           set a column, bare
  *   'S' id field old new       the same, full
  *   'p' key new, 'P' key old new       header line %key; empty: none
@@ -427,6 +450,21 @@ int rec_view_again(const RecView *v);
  *                                      field is added at the end, new empty:
  *                                      the last field is removed
  */
+typedef struct RecOpText {
+    const u8 *p;
+    u16 n;
+} RecOpText;
+typedef struct RecOp {
+    u8 kind;                    /* small letters: bare */
+    u32 id;
+    u32 field;                  /* of a record, or a definition */
+    RecOpText key, old, new_;   /* A, B, C: new_; D: both are its bytes */
+} RecOp;
+/* Takes an operation to pieces, which lie in op. */
+int rec_op_read(RecOp *o, const u8 *op, u16 n);
+/* Writes one; the kind decides which parts. */
+int rec_op_write(const RecOp *o, u8 *out, u16 cap, u16 *outlen);
+
 #define REC_OP_HEAD 16          /* bytes an operation needs besides texts */
 
 /* rec_num_parse for bytes as stored. */

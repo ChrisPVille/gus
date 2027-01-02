@@ -7,7 +7,7 @@ making design decisions. Where a decision belongs to the owner, section 10
 lists it with a recommendation, and the text before it says which answer the
 rest of the document assumes.
 
-Nothing here is built yet. Section 11 says which rules were checked with a
+Section 9 says in which order it is built. Section 11 says which rules were checked with a
 throwaway model and which are argued on paper only.
 
 Words used:
@@ -406,7 +406,7 @@ From `src/rec/rec_int.h` and `recop.c`. Small letters are bare.
 | `A id bytes` | Adds a record with this id |
 | `D id [bytes]` | Deletes it. The full form has what it deletes |
 | `B id bytes` | Adds many records with the ids from `id` up, one line each |
-| `C id bytes` | Deletes those again. Only the inverse of `B` makes it |
+| `C id bytes` | Deletes those again. Only the inverse of `B` makes it. In the bare form only the number of lines counts; completing it puts in what the records hold now, which a colleague may have changed since. Otherwise taking back a `C` (3.6) would bring back old values |
 | `s id field new`, `S id field old new` | Sets one column of a record |
 | `p key new`, `P key old new` | Sets a header line |
 | `f i new`, `F i old new` | Sets the definition of field i. Old empty: the field is added at the end. New empty: the last field is removed, which only the inverse of an addition does |
@@ -418,16 +418,43 @@ is the small letter; of `D` it is the id alone.
 
 | Pair | Result |
 |---|---|
-| A or B, A or B with an id in common | Cannot happen: ids come from grants (section 1.8). If it does: refuse |
-| D, D same id | The later is dropped. Not noted |
+| A or B, A or B with an id in common | Refuse. New ids come from grants (section 1.8), so this happens only when two users both take back that they deleted the same record: each undo is an `A` with the old id |
+| D, D same id | Both become nothing. Not noted |
 | D or C, S of a record it deletes | The S is dropped, in either order: delete beats update. Noted with the lost value |
 | S, S same id and field | Later wins. Noted unless both set the same |
 | C, D of a record in C's range, D the earlier | Refuse: a `C` cannot leave a record out |
-| C, D of a record in C's range, C the earlier | The D is dropped |
+| C, D of a record in C's range, C the earlier | The D is dropped. The C leaves that record out: it becomes a C for the records before it and a C for those behind it, in one undo step, or only one of them, or nothing |
+| C, C with records in common | Each leaves out the records of the other, in the same way |
 | F, F | Refuse |
 | F that removes the last field, S of that field | Refuse |
 | P, P same key | Later wins. Noted |
 | Any other pair | Both stay |
+
+Two corrections were found by the test of step 4 (`tests/unit/t_recxf.c`):
+
+- "C the earlier: the D is dropped" said nothing about the C, and does not
+  converge if the C stays. Smallest example: records 1 and 2; a = `C 1` of both,
+  b = `D 1`. The replica that has done b cannot apply a: record 1 is not there.
+- C against C was not in the table, so that both would have stayed. Smallest
+  example: one record, both sides `C 1`.
+
+The row "D the earlier" is as it was designed. Its reason no longer holds: with
+the same division of the C that pair converges, too (tried with the same
+test), and the undo of an import would not be refused because a colleague has
+deleted one of its records a moment before.
+
+#### 1.7.3 What the transform cannot see
+
+- **Limits.** Two changes can fit one by one and not together: a record over
+  7,800 bytes, 8,000 records, the header. Every replica gets the same
+  `GE_TOOBIG` from the second one. The server has to treat an operation of a
+  batch that it cannot apply as a refusal of the batch, and a client that
+  cannot apply a REMOTE for this reason has to resync (3.6).
+- **Two header lines with the same key.** No operation makes them, but a file
+  edited by hand can have them. An operation changes the first one. Example:
+  `%note x` twice; a removes `note`, b sets it to `y`. After b and a' there is
+  `y` and the second `x`, after a and b' only `y`. No transform can repair
+  that. A file has to have one line for each key before it is attached.
 
 ### 1.8 Identifiers: no two replicas may make the same one
 
@@ -454,6 +481,12 @@ server, new identifiers are taken from a grant.**
   ("No more new records can be added until this copy has been connected").
 - The allocation functions named above take a number from the grant when the
   document has one, and do what they do today otherwise.
+- Record sets (built): `rec_grant_only()`, `rec_grant()` and `rec_grant_left()`
+  in `gusrec.h`; up to four ranges; `GE_NOIDS` when they are used up. One import
+  (`RecBulk`) takes all its ids from the largest range and never from two,
+  since Cal and Plan count on ids without gaps. Whoever hands a range in again after a
+  restart leaves out what the journal shows as used, also by records that
+  were deleted since.
 - The message that carries grants belongs to ICD-10. Packets carry grants from
   the keeper to the other machine (section 8).
 
@@ -1229,9 +1262,14 @@ will.
 | The undo list of 2.2 | The same sessions with undo as 1 step in 10 | No failure: every undo applied, all replicas equal |
 | Grid: CELLS, row SHIFT as the editor makes it (emptying, SHIFT, NAME fix-ups), NAME; the emptying in front, the adjusted NAME behind, fix-ups losing ties; `lists()` | 250,000 random pairs of steps on one sheet of 10 rows | No failure. Without the emptying: an invalid shift. Without the NAME behind: 4.5 of 100 fail. The run also found that an emptying must not get an emptying of its own: the lists never ended |
 
+Checked with the C code:
+
+| Rule | How | Result |
+|---|---|---|
+| Records: 1.7.2 | `t_recxf.c`: each cell by hand; 100,000 random pairs of operations and 20,000 pairs of lists on random sets of up to 20 records, whole models compared | Two rows were wrong (corrected there), and a `C` had to record what it deletes (1.7.1). Since then no failure |
+
 Argued on paper only:
 
-- Everything about records (the rules are keyed and simple, but nothing ran).
 - Grid: columns, COLS, PERM, SHEET, PROP, formulas and `fm_code_adjust`,
   several sheets, the refusals and the resync.
 - The joining rule for suggested insertions in range moving, and `kind_of`.
