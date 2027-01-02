@@ -731,6 +731,27 @@ static void t_journal_mode(void)
     xf_close();
 }
 
+/* A server that ends without saving: the batches are in the journal. */
+static void t_served_close(void)
+{
+    DocOpenInfo info;
+    char path[16];
+
+    start(1);
+    CHECK_EQ(put(0, 0, "ab", 0), GE_OK);
+    settle("ab");
+    doc_srv_close(xf_s);
+    doc_close(xf_d);
+    gus_fmt(path, sizeof path, "server.%s", xf->type->ext);
+    CHECK_EQ(doc_open(&xf_d, xf->type, path, 0, &info), GE_OK);
+    CHECK(info.recovered);
+    CHECK_EQ(doc_srv_open(&xf_s, xf_d, &xf_sv_host, NULL, 1), GE_OK);
+    CHECK_EQ(put(0, 2, "c", 0), GE_OK);
+    CHECK_EQ(doc_srv_join(xf_s, -1, xf_name[0]), 0);
+    settle("abc");
+    xf_close();
+}
+
 /* ================= undo ================= */
 
 static void t_undo(void)
@@ -1013,6 +1034,7 @@ int main(void)
     GT_RUN(t_notes);
     GT_RUN(t_fits);
     GT_RUN(t_journal_mode);
+    GT_RUN(t_served_close);
     GT_RUN(t_undo);
     GT_RUN(t_undo_bound);
     GT_RUN(t_cancel);

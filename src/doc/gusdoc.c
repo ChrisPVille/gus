@@ -1411,6 +1411,10 @@ int doc_apply_as(Doc *d, const u8 *op, u16 n, int jflags, int origin,
         doc_op_shrink();
     if (rc == GE_OK)
         done->len = len;
+    /* Batches are no undo steps: without this doc_close() would take them for
+     * nothing and cut them off the journal. */
+    if (rc == GE_OK && d->served)
+        doc_lose_saved(d);
     return rc;
 }
 
