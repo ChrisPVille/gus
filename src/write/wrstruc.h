@@ -78,6 +78,9 @@ int wr_lay_scan(struct WrLayout *l);
 /* What the job has met so far: numbers of pages; references. */
 int wr_lay_numbers(const struct WrLayout *l);
 int wr_lay_refs(const struct WrLayout *l);
+/* 1 if nothing was met that depends on other parts of the text, or on the page
+ * it is on: neither these nor notes, other fields, formulas. */
+int wr_lay_plain(const struct WrLayout *l);
 
 /* A place that can be referred to: a heading or a bookmark. */
 typedef struct WrTarget {

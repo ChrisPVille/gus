@@ -35,7 +35,7 @@ txcmt: tx_cmts_free tx_cmt_range tx_cmt_near tx_sug_near near_one shift in_gap \
 tui_macro: tui_macro_command tui_macro_cmd_state \
 	tui_macro_leave tui_macro_key tui_macro_enter tui_macro_recording
 wrmain: wr_idle in_front command cmd_state
-wrpage: wr_pages_free wr_pages_slice wr_page_at wr_pages_valid
+wrpage: wr_pages_op wr_pages_free wr_pages_slice wr_page_at wr_pages_valid
 wrwin: wr_win_command show_status wr_win_event wr_win_idle changed \
 	wr_win_paint wr_win_of wr_status_due \
 	wr_can_edit leave_status file_command page_of wr_apply

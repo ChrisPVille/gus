@@ -113,7 +113,7 @@ OVL_OPTIONS = cap=$(OVL_CAP) gate=$(OVL_GATE) keep=$(call listed,$(OVL_KEEP)) jo
 # Tests of all of Desk, Write and Notes together do not fit into 640 KB. They
 # are linked with the objects of GUS.EXE, overlays and all. t_recload needs blocks
 # of more than 16 KB, which it had only just without that.
-OVLTESTS := t_acc t_app t_fpu t_man t_lin_ed t_lin_calc t_lin_cal t_lin_plan t_lin_cards t_lin_show t_lin_desk t_lin_notes t_lin_term t_ed_edit t_ed_rand t_ed_sug t_ed_table t_ed_tty t_ed_ws t_recform t_notes_index t_notes t_notes_save t_notes_tty t_notes_batch t_find_desk t_wr t_wr_page \
+OVLTESTS := t_acc t_app t_fpu t_man t_lin_ed t_lin_calc t_lin_cal t_lin_plan t_lin_cards t_lin_show t_lin_desk t_lin_notes t_lin_term t_ed_edit t_ed_rand t_ed_sug t_ed_table t_ed_tty t_ed_ws t_recform t_notes_index t_notes t_notes_save t_notes_tty t_notes_batch t_find_desk t_wr t_wr_page t_wr_count \
 	t_recload t_wr_note t_wr_find t_spellwr t_wr_sug t_wr_batch t_wr_tty \
 	t_wr_rtf t_wr_merge t_wr_tmpl t_wr_book t_wr_thes t_wr_style t_wr_link t_wr_struc \
 	t_cards t_cards_io t_cards_tty t_calc_ui t_calc_print t_calc_chart t_calc_file t_calc_ops t_caxf t_calcpow \

@@ -118,6 +118,9 @@ typedef int (*GssParaFn)(void *ctx, u32 at, u16 pattr, int step, PrPara *p);
 typedef u16 (*GssRunFn)(void *ctx, u32 at, u16 attr, PrRun *r);
 /* Each may be NULL. */
 void gss_source_hook(GssSource *g, GssParaFn para, GssRunFn run, void *ctx);
+/* Lets it begin at the paragraph that starts at pos, as if that were the first
+ * one; for a job that is made after this. Lists are counted from there. */
+void gss_source_from(GssSource *g, u32 pos);
 void gss_source_free(GssSource *g);
 /* Sets header and footer in the family of the body text, `p`, as large as they
  * are, or as the styles "header" and "footer" of the sheet say. */

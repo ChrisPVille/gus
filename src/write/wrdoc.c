@@ -33,10 +33,13 @@ static void on_op(void *ctx, Doc *doc, const u8 *op, u16 n, int origin)
 {
     WrDoc *d = (WrDoc *)ctx;
     WrWin *w;
+    WrSpan s;
 
     (void)doc;
     (void)origin;
     d->changes++;
+    s.any = tx_op_span(op, n, &s.a, &s.b, &s.delta);
+    wr_pages_op(d, op, n, &s);
     d->edited = 1;
     d->map_failed = 0;
     if (d->forms != NULL)
@@ -45,7 +48,7 @@ static void on_op(void *ctx, Doc *doc, const u8 *op, u16 n, int origin)
         d->kind->changed(d, op, n);
     for (w = wr_wins; w != NULL; w = w->next)
         if (w->d == d) {
-            wr_spell_op(w, op, n);
+            wr_spell_op(w, op, n, &s);
             if (w->outl != NULL)
                 wr_outline_op(w, op, n);
         }

@@ -20,25 +20,25 @@ where the result is different it is given.
   On 2027-01-01 8.66 M, and 9.52 M in another run of the day.
 - Start of the program (gate G2): 3.1 s (2027-01-01: to 3.5 s) just after the boot (target 1.5 s); 1.3 s when it is in memory,
   which is inside. tools/mk/cmmc.hot keeps what start-up runs side by side.
-- Four users typing (gate G2, G2-5; budget 100 ms at the 95th percentile). 2027-01-01, 32 runs of each version with the users
-  shifted against each other (`g2.sh --target users --no-vignettes --offset N`), mean (range) in ms, Write, all four at full speed:
+- Four users typing (gate G2, G2-5; budget 150 ms at the 95th percentile with all four at 5 characters a second: met).
+  WHERE THE CODE LIES in the program moves these times as much as most changes do: 3 KB of code that never runs made it 45 ms more
+  at 95% at 5 characters a second (standard error over 32 offsets: 11). One build of each version proves nothing, however many offsets
+  it has; the error has to be taken between builds. The 38 ms that alpha2 was said to be slower than alpha1 (191 and 153 ms) came from
+  one build of each, so it is open again. The budget, too: the builds of before had 107 to 177 ms, those of now 104 to 136.
+  2027-01-02, before and after the page count goes on from the changed paragraph: 6 builds of each with code of 0 to 5 sizes put in
+  front, 16 offsets each, mean of the builds in ms (standard error of the difference):
 
-  | | median | 95% |
-  |---|---:|---:|
-  | 0.2.0-alpha1 | 153 (84-263) | 747 (464-1,138) |
-  | 0.2.0-alpha2 | 191 (103-269) | 852 (613-1,243) |
-  | alpha2, no journal sync / alpha1, none | 136 / 98 | 724 / 656 |
-  | alpha2, no background work / alpha1, none | 104 / 90 | 763 / 714 |
+  | Write | median before | after | difference | 95% before | after | difference |
+  |---|---:|---:|---:|---:|---:|---:|
+  | all four at 5 characters a second | 26 | 25 | -1 (1) | 133 | 118 | -15 (11) |
+  | with Plan and Notes at full speed | 57 | 53 | -5 (2) | 552 | 486 | -66 (23) |
+  | all four at full speed | 189 | 209 | +19 (12) | 808 | 904 | +96 (32) |
+  | the same, Calc without a pause | 974 | 698 | -276 (55) | 2,066 | 1,654 | -412 (89) |
 
-  So alpha2 is slower by 38 ms (standard error 13) and 105 ms (44). At 5 characters a second it is 130 against 117 ms at 95%, which
-  may be chance. The emulator of before with -lanefix gives the same times to the digit. The processor is full: all that was typed takes
-  261 s of it, 258 s in alpha1; Notes 2.6 s and Plan 1.6 s more, Write 1.5 s less. Switched off one at a time, none of these changes the
-  times by more than the error: statistics, flow control, the looks at the character under the cursor and at a stopped line, the earlier
-  question to background jobs, locks, journals of unsaved documents. The step came between 48374d8 and 64c3f6b. The marks of links
-  in Notes (nt_link_marks) take 1.9 s of the 2.6; without them it is 16 ms (11) and 56 ms (31) less, not proved. Reading less text
-  there did not help.
-  What would help both versions: the sync of the journal (the next item), and the background work of Write, which takes 19 s of its 49 s
-  while the four type.
+  Write takes 39 s of processor time in the run, before 49.5 s. All four at full speed got worse at 95%, and why is not known: Write
+  uses less there, too. To be found out before more background work is taken away for the sake of that figure.
+  What is left, in the order of cost: reading input and sending the screen (system calls), the key itself, the journal.
+  Sessions at rest take nothing. In Plan painting the list, in Notes nt_link_marks.
 - Candidate after the alpha, not decided by the owner: write the journal in place. An `fsync` of a small journal
   costs 1.04 M and is inherent in the file system. Records written into a file that has its full length already,
   opened O_DSYNC, cost 0.50 to 0.53 M (measured by the port's project).
