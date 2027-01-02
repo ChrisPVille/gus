@@ -591,6 +591,93 @@ static void t_formula(void)
     xf_close();
 }
 
+static void name_it(int c, const char *name)
+{
+    FmRange r;
+    u16 no;
+
+    xf->grant(xf_c[c].d);
+    tc_doc = xf_c[c].d;
+    tc_b = (CaBook *)doc_model(tc_doc);
+    no = ca_name_free_id(tc_b);
+    CHECK(no != CA_NO_NUMBER);
+    memset(&r, 0, sizeof r);
+    r.sheet = tc_b->order[0];
+    ca_begin(&ed, tc_doc);
+    ca_set_name(&ed, no, name, &r);
+    CHECK_EQ(ca_end(&ed), GE_OK);
+}
+
+/* Two have made the same name. The transform does not see that, only the model when
+ * it is done: he is asked all the same, before anything of his goes. */
+static void t_name(void)
+{
+    u32 sum;
+    int i;
+
+    open_two(types[2]);
+    xf_quiet();
+    xf_break(0);
+    name_it(0, "rate");
+    type_in(0, "G50", "77");
+    xf_crash(0, journal(0));
+    name_it(1, "rate");
+    for (i = 0; i < 3; i++) {
+        type_in(1, "H9", "1");
+        xf_send(1);
+        server();
+        client(1);
+    }
+    sum = all_of(xf_c[0].d);
+    xf_asks = 0;
+    xf_answer = DOC_ASK_LATER;
+    xf_mend(0);
+    server();
+    client(0);
+    CHECK_EQ(xf_asks, 1);
+    CHECK_EQ(xf_asked.steps, 1);
+    CHECK_EQ(all_of(xf_c[0].d), sum);
+    xf_answer = DOC_ASK_KEEP;
+    xf_quiet();
+    xf_same();
+    CHECK_EQ(xf_c[0].told[DOC_L_MERGED], 1);
+    CHECK_EQ(xf_c[0].lost, 1);
+    CHECK_EQ(xf_c[0].steps, 1);
+    CHECK_STR(shows(xf_d, "G50"), "77");
+    xf_close();
+}
+
+/* What the map makes of many changes is more than one operation if it is long.
+ * They belong together. */
+static void t_together(void)
+{
+    static char big[1001];
+    const DocLink *l;
+    int i;
+
+    memset(big, 'b', 1000);
+    open_two(&plain);
+    xf_break(0);
+    for (i = 0; i < 18; i++)
+        put(0, 0, big);
+    xf_crash(0, journal(0));
+    put(1, 0, "1");
+    xf_send(1);
+    server();
+    client(1);
+    xf_mend(0);
+    server();
+    client(0);
+    l = doc_link(xf_c[0].d);
+    CHECK_EQ(xf_c[0].steps, 18);
+    CHECK(l->buf.n > 1);
+    CHECK_EQ(doc_ops_steps(&l->buf), 1);
+    xf_quiet();
+    xf_same();
+    CHECK_EQ(tx_len(((const TxDoc *)doc_model(xf_d))->text), 18002);
+    xf_close();
+}
+
 static void t_ask(void)
 {
     static const int answer[3] = { DOC_ASK_KEEP, DOC_ASK_DROP, DOC_ASK_LATER };
@@ -984,6 +1071,8 @@ int main(void)
     GT_RUN(t_void);
     GT_RUN(t_undone);
     GT_RUN(t_formula);
+    GT_RUN(t_name);
+    GT_RUN(t_together);
     GT_RUN(t_ask);
     GT_RUN(t_away);
     GT_RUN(t_marks);
