@@ -13,7 +13,10 @@ types=${*:-write records calc}; set -- $types
 J=${FUZZ_JOBS:-$(( $(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4) * 3 / 4 ))}
 each=$((J / $#)); [ "$each" -lt 1 ] && each=1
 case $n in *m) part=$n ;; *) part=$(( (n + each - 1) / each )) ;; esac
-d=$B/fuzz; rm -rf "$d"; mkdir -p "$d" || exit 2
+# The sessions write and sync journals all the time: in memory where the machine has a
+# file system there (GUS_SCRATCH names another place; "disk" means the build directory),
+# so that hours of fuzzing do not wear a disk. A failed run says where its files are.
+d=$("$top/tools/rig/scratch.sh" "$B" fuzz) || exit 2; rm -rf "$d"; mkdir -p "$d" || exit 2
 echo "fuzz: seed $seed, $n for each of: $types"
 for t in $types; do
 	i=0
