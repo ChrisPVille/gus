@@ -413,6 +413,13 @@ u32 tui_clock(void);
  * for work the user waits for. */
 void tui_idle_in(u16 ms);
 
+#ifndef GUS_DOS
+/* Called when something other than a key has ended the wait (os_wake_add()): who waits
+ * for a line and fetches from it in idle work takes it off there until then, or the wait
+ * would end again and again while the user types. */
+extern void (*tui_woken)(void);
+#endif
+
 /* ================= status line and messages ================= */
 /* The last line shows one thing at a time (docs/phase2a/lastline.md): a hint
  * for the menu or the like that is open, else a message, else a note, else the
@@ -431,7 +438,7 @@ int tui_status_dialogs(int n);
  * design: 2 page, 3 paragraph, 4 style, 5 line, 6 mode, 7 formatting,
  * 8 column, 9 state. Give each field a width of its own, with the blanks
  * before it: then a change repaints few cells. Text without '\n' is one field
- * that has no rank. */
+ * that has no rank. A state in capitals, such as OFFLINE, is bold. */
 void tui_status_info(const char *text);
 /* A message, for a few seconds or until a key. One that begins with '!' (which
  * is not shown) stays until a key: what was asked for cannot be done. The text
@@ -743,6 +750,8 @@ void tui_palette(void);
  * not land where the user did not mean it to. */
 void tui_progress_begin(const char *title, const char *text);
 int tui_progress_update(u16 permille);
+/* Another text, such as how much has come; it shows with the next update. */
+void tui_progress_text(const char *text);
 void tui_progress_end(void);
 
 /* ================= help (TK-10) ================= */

@@ -67,13 +67,16 @@ void app_doc_error(const Doc *d, const char *what, int status);
  * else a space. */
 int app_doc_sign(const Doc *d);
 /* The last field of the last line, in up to 9 letters: Saved, Changed, Saving,
- * Not saved, Read only; "" for a new document in which nothing was typed. sign
+ * Not saved, Read only; "" for a new document in which nothing was typed. Of a
+ * shared document how its link is (doc_share()). sign
  * is what rec_book_sign() says, 0 for other documents. */
 const char *app_state(const Doc *d, int sign);
+/* 1: it has changes that the user is asked about before it closes. Of a shared document
+ * never: its copy is saved then, and the server has the changes, or gets them. */
+int app_doc_asks(const Doc *d);
 /* Another one when app_state(d, 0) says another word. Who shows it after each
  * key keeps the word: on DOS that text may have to be loaded. */
-#define APP_STATE_KEY(d) ((char)(doc_read_only(d) ? 'r' : \
-    doc_modified(d) ? '*' : *doc_path(d) == 0 ? 'n' : app_doc_sign(d)))
+#define APP_STATE_KEY(d) doc_state(d)
 /* A box: "Cannot <what>:" and who has the document open, since when. If that is
  * this session it offers to go to the window: 1 if the user went there. */
 int app_doc_in_use(const char *what, const char *path, const DocLockInfo *who);

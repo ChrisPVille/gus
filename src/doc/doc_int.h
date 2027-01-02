@@ -271,6 +271,7 @@ struct Doc {
     struct DocLink *link;   /* attached to a server (doclink.h), or NULL */
     u8 served;              /* by this process (docserv.c): the journal is the
                              * history of record, and nothing in it moves */
+    u8 share;               /* DOC_R_*: kept by docrem.c */
     /* listeners */
     struct { DocListener fn; void *ctx; } listener[DOC_LISTEN_MAX];
     u8 listeners;

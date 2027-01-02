@@ -25,9 +25,8 @@ typedef struct CaDoc {
     u32 busy_at;                /* since then */
     u8 stale_shown;             /* the status line says CALC */
     u8 told;                    /* that it could not calculate all */
-    u8 saving;                  /* the status line says so */
+    u8 state;                   /* doc_state() on the status line */
     u8 old;                     /* a version of another; source: its name */
-    i8 save_err;                /* the user knows of it */
     FmRange last;               /* what changed last, to show an undo */
     char source[GUS_PATH_MAX];  /* the file it was imported from */
 } CaDoc;

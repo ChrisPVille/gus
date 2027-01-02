@@ -3,6 +3,7 @@
 #   make host        libraries, tools and the gus program for the build host
 #   make test        unit tests on the host (ASan + UBSan), and test-link
 #   make test-link   the workgroup server gusd and its clients; also test-link-cmmc
+#   make smoke-link  two sessions of GUS and gusd; also smoke-link-cmmc
 #   make cmmc        static NetBSD/cmmc68 build (m68010)
 #   make test-cmmc   unit tests inside NetBSD on the CMMC-68 emulator
 #   make test-cmmc-nofpu  those that calculate, on one without the FPU card
@@ -290,7 +291,8 @@ xf-record: $(B)/host/xfrec
 # The workgroup server and clients without a screen (docs/phase3/server.md, 8.2).
 # ARGS="fuzz" for a part of it, ARGS="-v" for what gusd logs. test-link-cmmc: one
 # session of each type inside NetBSD on the CMMC-68 emulator.
-.PHONY: test-link test-link-cmmc
+# smoke-link: real sessions at terminals, tests/link/pairs.py.
+.PHONY: test-link test-link-cmmc smoke-link smoke-link-cmmc
 BOTSRC := tests/link/linkbot.c
 BOTDEP := $(BOTSRC) $(HDRS) tests/unit/t_xffuzz.c
 $(B)/host/linkbot: $(BOTDEP) $(B)/host/libgus.a
@@ -299,6 +301,10 @@ $(B)/cmmc/linkbot: $(BOTDEP) $(B)/cmmc/libgus.a
 	$(MCC) -std=c89 $(MCFLAGS) $(MLDFLAGS) -o $@ $(BOTSRC) $(B)/cmmc/libgus.a
 test-link: $(B)/host/gusd $(B)/host/linkbot $(B)/host/gus
 	@python3 tests/link/link.py host $(B) $(ARGS)
+smoke-link: $(B)/host/gusd $(B)/host/linkbot $(B)/host/gus
+	@python3 tests/link/pairs.py $(B) $(ARGS)
+smoke-link-cmmc: $(B)/cmmc/gusd $(B)/cmmc/linkbot $(B)/cmmc/gus $(B)/host/gus
+	@python3 tests/link/pairs.py $(B) cmmc $(ARGS)
 test-link-cmmc: $(B)/cmmc/gusd $(B)/cmmc/linkbot $(B)/host/linkbot
 	@python3 tests/link/link.py cmmc $(B) $(ARGS)
 

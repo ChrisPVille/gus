@@ -396,7 +396,7 @@ int ca_doc_ask(CaDoc *d)
     if (d->asked && d->asked_rev == doc_revision(d->doc))
         return 1;
     ca_doc_name(d, name, sizeof name);
-    if (!doc_modified(d->doc) || doc_read_only(d->doc))
+    if (!app_doc_asks(d->doc))
         return app_doc_leave(d->doc, name);
     if (w != NULL && tui_win_active() != w->win)
         tui_win_activate(w->win);

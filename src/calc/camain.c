@@ -168,8 +168,7 @@ int ca_open(const char *path)
  * idle time. The session tells the user if that fails. */
 static void show_saving(CaDoc *d)
 {
-    d->saving = (u8)doc_saving(d->doc);
-    d->save_err = (i8)doc_save_error(d->doc);
+    d->state = doc_state(d->doc);
     ca_status_due(d);
 }
 
@@ -218,8 +217,7 @@ int ca_idle(void *ctx)
     for (d = ca_docs; d != NULL; d = d->next) {
         if (!more)
             more = doc_idle(d->doc);
-        if (doc_saving(d->doc) != d->saving ||
-            doc_save_error(d->doc) != d->save_err)
+        if (doc_state(d->doc) != d->state)
             show_saving(d);
     }
     if (!more)

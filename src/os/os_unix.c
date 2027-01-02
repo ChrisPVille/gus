@@ -754,13 +754,13 @@ int os_path_sidecar(char *buf, u16 size, const char *doc, int kind)
     u16 dirlen = (u16)(base - doc);
     u16 n;
 
-    if (kind != 'j' && kind != 'l')
+    if (kind != 'j' && kind != 'l' && kind != 'k')
         return GE_RANGE;
     if (dirlen >= size)
         return GE_TOOBIG;
     memcpy(buf, doc, dirlen);
     n = gus_fmt(buf + dirlen, (u16)(size - dirlen), ".%s.%s", base,
-                kind == 'j' ? "gj" : "lk");
+                kind == 'j' ? "gj" : kind == 'k' ? "gk" : "lk");
     return n < size - dirlen ? GE_OK : GE_TOOBIG;
 }
 

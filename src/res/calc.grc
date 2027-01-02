@@ -520,6 +520,7 @@ menu MENU_CALC KC_CALC
     item "Document Tit&le..." file.title
     item "&Import..." file.import
     item "&Export..." file.export
+    item "&Work Offline" link.offline
     separator
     item "Page Set&up..." file.pagesetup
     item "Print A&rea" calc.printarea
