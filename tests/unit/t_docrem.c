@@ -3,20 +3,6 @@
  * first copy. A copy that cannot go on is in t_remlost.c. */
 #include "t_rem.h"
 
-/* He is let in, but his CATCHUP gets no answer: the test gives it. */
-static void no_catchup(void)
-{
-    const int want = srv.oks + 1;
-    int i;
-
-    for (i = 0; i < 60 && srv.oks < want; i++)
-        turn();
-    CHECK_EQ(srv.oks, want);
-    CHECK(n_srv > 0);
-    n_srv = 0;
-    (void)doc_rem_idle(&due);
-}
-
 /* ================= the shelf ================= */
 
 static void test_shelf(void)

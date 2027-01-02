@@ -120,6 +120,7 @@ static u8 working;              /* inside doc_rem_idle() */
 
 static void channel_free(Server *s, int channel);
 static int close_at(Server *s, int channel);
+static void channel_close(Rem *r);
 static void link_over(Server *s);
 static int opened(Rem *r, const LkOpened *o);
 static int piece(Rem *r, const LkMsg *m);
@@ -402,6 +403,8 @@ static int look(Rem *r, u32 now, u16 *due)
 
     if (l != NULL && r->s != NULL) {
         if (l->state == DOC_S_LOST) {
+            if (!r->lost)
+                channel_close(r);       /* the copy comes on one of its own */
             r->lost = 1;
         } else if (r->state == R_LIVE) {
             if (l->state == DOC_S_DETACHED && r->retry) {

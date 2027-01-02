@@ -229,6 +229,51 @@ static void test_lost(void)
     os_remove("aside.gw");
 }
 
+/* The copy is lost by itself: the checksum is another, or what the others did since he was
+ * there is not in the journal of the server any more. */
+static void test_self(void)
+{
+    LkMsg m;
+    DocMsg q;
+
+    attached();
+    srv.opens = srv.closes = 0;
+    memset(&m, 0, sizeof m);
+    m.kind = LK_CHECK;
+    m.channel = srv.channel;
+    m.u.doc.rev = srv.rev;
+    m.u.doc.sum = 12345;
+    srv_send(&m, LK_CHECK);
+    settle();
+    CHECK_EQ(srv.closes, 1);
+    CHECK_EQ(srv.opens, 1);
+    CHECK_EQ(srv.open.flags, LK_OPEN_NEW);
+    CHECK_EQ(srv.open.replica, 0xABCD1234UL);
+    CHECK_EQ(doc_rem_why(d), 0);
+    swapped(0);
+    end();
+    os_remove("aside.gw");
+
+    /* The merge has saved his version already: it is not saved once more. */
+    attached();
+    cut();
+    settle();
+    type("mine");
+    end();
+    begin();
+    CHECK_EQ(doc_open(&d, &ed_doctype_write, doc_at, 0, NULL), GE_OK);
+    no_catchup();
+    memset(&q, 0, sizeof q);
+    q.kind = DOC_M_STALE;
+    q.rev = srv.rev;
+    q.why = GE_NOTFOUND;
+    srv_doc(&q);
+    settle();
+    CHECK_EQ(doc_share(d), DOC_R_COPY);
+    swapped(1);
+    end();
+}
+
 /* The server reads the document first. */
 static void test_progress(void)
 {
@@ -416,6 +461,7 @@ int main(void)
     GT_RUN(test_behind);
     GT_RUN(test_epoch);
     GT_RUN(test_lost);
+    GT_RUN(test_self);
     GT_RUN(test_progress);
     GT_RUN(test_power_swap);
     return GT_END();
