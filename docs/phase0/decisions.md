@@ -420,3 +420,15 @@ A letter typed at the start of a paragraph with 20 marked stand-ins, budget 200,
 - The bytes stay. Each stand-in between ordinary letters needs `ESC [ 4 m` and `ESC [ m`, 7 bytes, which are the shortest sequences there are; neighbours share one pair already, and nothing is sent twice. A VT100 cannot shift the rest of a line, so what stands right of the new letter is sent again.
 - The time went into working out the same two sequences for each stand-in. The driver now looks them up once for a stretch of text and copies them.
 - With the marks switched off the second case took 212,800 cycles and the first 186,800 in a trial halfway through this work: most of what is left is not the marks.
+
+## Phase 3 begins (owner, 2027-01-01)
+
+The plan is [phase3.md](../phase3.md). The owner approved it and decided:
+
+- **DOS memory.** The resident limit of 208,896 bytes may grow. The rule that replaces it: GUS-Lite fits a reasonable 640 K machine with a reasonable set of system utilities loaded. Memory use stays a concern. The Lite edition may lose cross-program features where that saves much memory. First an inventory of where the memory goes (step 0 of the plan); no cut before the owner has marked it.
+- **Link cipher.** Built and benchmarked on all three targets, but the setting is None by default: a cipher is thought too much for machines of this era. The login by challenge and response stays always on. This changes row 7 of the table at the top of this file.
+- **A second DOS emulator** with a serial port and a network card joins the rigs, so that the DOS client is tested over serial and packet-driver links (open decision 7 of 2026-12-30). emu2 stays for unit tests and smokes.
+- **Journal written in place** goes in before the server (open decision 1 of 2026-12-30), proved by the power-cut leg of gate G2.
+- **Order inside Phase 3** (open decision 11): as the plan's steps.
+
+Still open: the four-user typing budget; mTCP for TCP/IP on DOS (the default of Phase 0 stands until changed); the version name for work after 0.2.0-alpha2.
