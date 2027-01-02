@@ -15,8 +15,10 @@
 # 44 KB in two sections took a third of the loads); small ones that are always
 # called together are joined, and modules everybody calls (gusio) are resident.
 # Typing and moving in Calc takes 66 KB: cawin_h, cacalc_h, fmdec_h, fmcomp_h, caop_h and
-# cakind_h with what is beside them. Functions, decimals and cells with formats need the three
-# sections with _w, too: 87 KB, so they load a little when they take turns. On a machine with
+# cakind_h with what is beside them. A formula brings cafhelp (6 KB), an attached document
+# doclink_h and cabare_h (6 KB): 78 KB, all there at once, and t_linkovl fails if it is not.
+# Functions, decimals and cells with formats need the three sections with _w, too, and the
+# texts of the helper (gr_func, 19 KB): these load when they take turns. On a machine with
 # an 8087 os_fpu_dos comes to that.
 # Files of FULLONLY (tools/mk/full.mk) may stand here, too: they are passed over.
 # The palette reads the commands of all resources each time it opens: the small ones
@@ -25,20 +27,25 @@ empty :=
 GRMODS := $(patsubst src/res/%.grc,gr_%,$(GRCS))
 GRSMALL := gr_acc_m gr_man_m gr_xcalc_m gr_find_m gr_export_m gr_link_m gr_pack_m gr_keymaps_m \
 	gr_func_m gr_deskx_m gr_writex_m gr_sync_m
+# Small functions of many files, in one section: what runs once when a session begins (beside
+# appmain), and what frees something when a window, a document or the session is closed.
+AT_START := +pr_chars_h+tui_file_h+dkkeep_h+appclip_h+appdoc_h+appremote_w+docrem_w+gusdoc_w+dochist_h+wrfind_h
+AT_END := +docsave_h+dochist_w+txdoc_h+gsssheet_h+wroutl_h+wrspell_w+wrpage_h+gusspell_h+spdict_h+splist_h$(\
+	)+dkfiles_h+dkpane_h+dkhome_h+appprint_h+tui_macro_h
 OVL := \
 	os_dos+os_ser_dos+os_net_dos os_prn_dos os_lfn_dos \
-	appmain+appset+appfile+apprec+appremind+appmod+appaccmd+dkmain+scr_core_h+scr_pc_h+tui_loop_h+tui_cmd_h+gusmem_h \
+	appmain+appset+appfile+apprec+appremind+appmod+appaccmd+dkmain+scr_core_h+scr_pc_h+tui_loop_h+tui_cmd_h+gusmem_h$(AT_START) \
 	edview_h+edcmd_h+edtext_h+edpaint_h+edmove_h+edrows_h+edtag txop_h+txstore_h \
-	tui_win+tui_keys+tui_menu tui_stat_h+appstate+edstat tui_macro \
+	tui_win+tui_keys+tui_menu tui_stat_h+appstate+edstat+tui_win_w+tui_menu_h+appmain_h tui_macro \
 	tui_dlg+tui_ctl+tui_std+tui_ahead+gr_dialogs+gr_dialogs_m tui_file+tui_exp tui_help+tui_hlp tui_pal tui_date tui_grid tui_hmenu \
 	tui_lin+tui_lindl+scr_lin appacc+appaccal appaccch appaccli appman+appmanb appabout appkeys \
 	memswap+os_xmem_dos \
 	apptell \
-	gusdoc+docjrnl+doclock+doclock_dos docsave docxf doclink doclink_h+docxf_h+gusdoc_h+docjrnl_h+docsync_h docsync docmend+appdoc docstray appunsav appshare appprint apptake dochist txdoc+txdir \
-	lkframe+lkmsg \
+	gusdoc+docjrnl+doclock+doclock_dos docsave docxf doclink doclink_h+docxf_h+gusdoc_h+docjrnl_h+docsync_h doclink_w+docxf_w+docsync_w$(AT_END) docsync docmerge docmend+appdoc docstray+apptitdo appunsav appshare appprint apptake dochist txdoc+txdir \
+	lkmsg docrem_h+lkclient_h+appremote_h+lkframe docrem+lkclient+appremote \
 	lkser \
 	lkauth+os_rnd_dos lkuser \
-	gssload gsssrc+gsssheet txgw txmd txtxt+txbuild txfind+txregex \
+	gssload+gsssrc+gsssheet txgw txmd txtxt+txbuild txfind+txregex \
 	txcmt txxf txjoin+txdiff txsug txsugv+txblame+txmap edsug+edrev+wrsug+wrnote_h \
 	gusspell+spdict+splist+wrspell_h spsugg \
 	wrwin+wrmain+wrdoc wrspell wrpage wrfind+edclip wrconv+wrbatch \
@@ -65,24 +72,25 @@ OVL := \
 	clwith clzone clzdlg clpeople clfree \
 	shwin+shdeck shedit+shobj shchart+shtable shcell+shbig+shpres+shsay shmain shconv \
 	shpage+shprint+shpic shnotes shbatch \
-	cawin casay caline cacmd cadlg casort camain+cadoc caprint cabatch \
+	cawin casay+caline cacmd cadlg casort camain+cadoc caprint cabatch \
 	caarr castat camore catool+calink caxtab+caxtabui cagoal cagoalui ca123 \
 	caimp+caimpwk+caexpwk+caimpsy+caexpsy+caimpdb+caimpsc \
 	carule+cahide catest+cafunc cahist canote cafilt cavers \
-	cafile casave cacsv caedit caop+cabook caxf+cabare castore cacalc cakind cafhelp \
+	cafile casave cacsv caedit caop+cabook caxf+cabare castore cacalc cakind \
 	fmcomp fmcode+fmtext fmx fmfunc fmfmt fmdate fmdec fmdep \
 	fmeval+fmnum+fmcalc+fmunit fflook ffmath ffdate fftext ffstat ffmoney \
-	fmmore+ffsub fmarr ffarr+ffpair ffmany ffmore ffday \
+	ffsub fmarr ffarr+ffpair ffmany ffmore ffday \
 	rechead_h+recload_h+recidx_h+rectext_h+recset_h recval_h recview_h+reclist_h+cdtext_h cdmain_h+cdgroup_h \
 	plmain_h+plkeys_h+pltext_h+plchart_h+pldone_h \
 	shwin_h+shprint_h shdeck_h+shedit_h+shtheme \
 	cawin_h+caline_h+cabook_h+castore_h+caedit_h+carule_h+cahide_h+camore_h+caarr_h+castat_h cacmd_h+cadlg_h+canote_h+cafilt_h \
 	fmdec_h+fmfmt_h+fmnum_h+fmx_h+fmtext_h os_fpu_dos \
-	cacalc_h+fmcalc_h+fmcode_h+fmdep_h+fmeval_h fmeval_w+fmfunc_w+ffstat_w \
+	cacalc_h+fmcalc_h+fmcode_h+fmdep_h+fmeval_h fmeval_w+fmfunc_w+ffstat_w+fmcard_w+fmcomp_w \
 	fmdec_w+fmnum_w+fmtext_w \
 	cabook_w+caop_w+castore_w+cawin_w+caedit_w+caarr_w+castat_w+caline_w+fmcard \
+	cafhelp+fmmore+tui_win_h \
 	caop_h+fmdate_h cabare_h cakind_h+fmkind fmcomp_h cakeep \
-	mtmain+mtjrnl adcheck adstat+admain os_disk_dos mtdump mtmigr apptitle apptitdo appparts \
+	mtmain+mtjrnl adcheck adstat+admain os_disk_dos mtdump mtmigr apptitle appparts \
 	tmwin+teemu tmconn tmtext+tmdial+tmback tmxfer+tmxfui \
 	scr_tty+scr_key+scr_move tui_slice gr_maps \
 	guschar+scr_chars+tui_chars+gusioch \
@@ -119,7 +127,7 @@ OVL_OPTIONS = cap=$(OVL_CAP) gate=$(OVL_GATE) keep=$(call listed,$(OVL_KEEP)) jo
 OVLTESTS := t_acc t_app t_fpu t_man t_lin_ed t_lin_calc t_lin_cal t_lin_plan t_lin_cards t_lin_show t_lin_desk t_lin_notes t_lin_term t_ed_edit t_ed_rand t_ed_sug t_ed_table t_ed_tty t_ed_ws t_recform t_notes_index t_notes t_notes_save t_notes_tty t_notes_batch t_find_desk t_wr t_wr_page t_wr_count \
 	t_recload t_wr_note t_wr_find t_spellwr t_wr_sug t_wr_batch t_wr_tty \
 	t_wr_rtf t_wr_merge t_wr_tmpl t_wr_book t_wr_thes t_wr_style t_wr_link t_wr_struc \
-	t_cards t_cards_io t_cards_tty t_calc_ui t_calc_print t_calc_chart t_calc_file t_calc_ops t_caxf t_calcpow t_doclink t_linkpow t_linkovl t_xffuzz t_xfgo t_xfconf t_told \
+	t_cards t_cards_io t_cards_tty t_calc_ui t_calc_print t_calc_chart t_calc_file t_calc_ops t_caxf t_calcpow t_doclink t_docsync t_docrem t_linkpow t_linkovl t_xffuzz t_xfgo t_xfconf t_told \
 	t_calc_rules t_calc_hist t_calc_rui t_calc_more t_calc_fhelp t_calc_kind t_calc_lite t_calc_123 \
 	t_cal t_cal_tty t_cal_io t_cal_zone t_cards_more t_links t_gus_links t_clip_use \
 	t_appdoc t_desk_files t_desk_home t_desk_pack t_desk_more t_desk_pane t_desk_tty t_desk_view \

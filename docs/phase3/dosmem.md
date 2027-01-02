@@ -394,41 +394,43 @@ The files of each group are in `GROUPS` of `tools/dosmem.py`.
 
 ## 4. Overlays
 
-261 sections, 1,600,752 bytes.
+Measured again on 2027-01-02, after the ninth pass of [dosfit.md](../phase0/dosfit.md).
+
+275 sections, 1,732,960 bytes.
 
 | Size | Sections | Bytes |
 |---|---:|---:|
-| over 16 KB | 9 | 190,064 |
-| 8 to 16 KB | 51 | 584,272 |
-| 4 to 8 KB | 97 | 602,080 |
-| up to 4 KB | 105 | 227,264 |
+| over 16 KB | 9 | 192,896 |
+| 8 to 16 KB | 58 | 670,496 |
+| 4 to 8 KB | 100 | 624,528 |
+| up to 4 KB | 108 | 245,040 |
 
 | Section | Bytes |
 |---|---:|
-| cawin_h + caline_h + cabook_h + castore_h + caedit_h + carule_h + cahide_h + camore_h + caarr_h + castat_h | 28,288 |
-| tui_dlg + tui_ctl + tui_std + tui_ahead + gr_dialogs + gr_dialogs_m | 25,296 |
+| cawin_h + caline_h + cabook_h + castore_h + caedit_h + carule_h + cahide_h + camore_h + caarr_h + castat_h | 28,528 |
+| tui_dlg + tui_ctl + tui_std + tui_ahead + gr_dialogs + gr_dialogs_m | 25,376 |
 | ntmain + ntwin + ntindex + ntscan + ntnote + ntkeep | 23,488 |
-| appmain + appset + appfile + apprec + appremind + appmod + appaccmd + dkmain + scr_core_h + scr_pc_h + tui_loop_h + tui_cmd_h + gusmem_h | 19,952 |
-| gr_func | 19,344 |
+| gusdoc + docjrnl + doclock + doclock_dos | 21,024 |
+| appmain + appset + appfile + apprec + appremind + appmod + appaccmd + dkmain + scr_core_h + scr_pc_h + tui_loop_h + tui_cmd_h + gusmem_h + pr_chars_h + tui_file_h + dkkeep_h + appclip_h + appdoc_h + appremote_w + docrem_w + gusdoc_w + dochist_h + wrfind_h | 20,416 |
+| gr_func | 19,376 |
 | pr_hytab | 19,280 |
-| gusdoc + docjrnl + doclock + doclock_dos | 19,120 |
 | fnfind + fnwalk + fnscan + dksearch | 18,400 |
-| dkfiles + dkpane | 16,896 |
-| pr_para | 15,936 |
-| clwin + clpaint | 15,312 |
-| tui_win + tui_keys + tui_menu | 15,056 |
+| dkfiles + dkpane | 17,008 |
+| clwin + clpaint | 16,112 |
+| docmerge | 16,048 |
+| cacalc_h + fmcalc_h + fmcode_h + fmdep_h + fmeval_h | 16,032 |
 
 | Together in the area | Bytes | Parts |
 |---|---:|---:|
-| Calc: a key or an Enter | 67,632 | cawin_h 28,288, cacalc_h 14,912, fmdec_h 10,976, fmcomp_h 5,920, caop_h 4,192, cakind_h 3,344 |
-| Calc: and functions, decimals, formats | 88,608 | cawin_h 28,288, cacalc_h 14,912, fmdec_h 10,976, fmcomp_h 5,920, caop_h 4,192, cakind_h 3,344, fmeval_w 6,384, fmdec_w 5,920, cabook_w 8,672 |
-| Cards: a key | 26,208 | rechead_h 7,152, recval_h 3,120, recview_h 11,808, cdmain_h 4,128 |
-| Plan: a key | 10,000 | plmain_h 10,000 |
+| Calc: a key or an Enter | 67,040 | cawin_h 28,528, cacalc_h 16,032, fmdec_h 10,976, fmcomp_h 3,808, caop_h 4,352, cakind_h 3,344 |
+| Calc: and functions, decimals, formats | 89,888 | cawin_h 28,528, cacalc_h 16,032, fmdec_h 10,976, fmcomp_h 3,808, caop_h 4,352, cakind_h 3,344, fmeval_w 8,480, fmdec_w 5,920, cabook_w 8,448 |
+| Cards: a key | 26,288 | rechead_h 7,184, recval_h 3,120, recview_h 11,856, cdmain_h 4,128 |
+| Plan: a key | 11,808 | plmain_h 11,808 |
 | Show: a key | 7,376 | shwin_h 3,728, shdeck_h 3,648 |
 
-**Why the area is 82,944 bytes.** Typing in Calc needs six sections at once, 67,616 bytes, and the status line and menus need some beside them. With 65,536 bytes each Enter in Calc loaded 8 to 15 sections (dosfit.md, fourth pass). The entries that also use functions, decimals and formats need 88,592, which is more than the area; they load a little when they take turns. A key in Write loads nothing at all, and Cards needs 26,208. So Calc alone decides the size. The last KB was added with candidate 5: the sections had grown a little, and the session of Plan in the smoke test went over its limit of 300 loads. With 80 KB it loads 300 to 303 sections, with 81 KB 277. Since the eighth pass of dosfit.md that no longer holds: Plan loads about 250 with 80, 81 or 82 KB.
+**Why the area is 82,944 bytes.** Typing in Calc needs six sections at once, 67,040 bytes, and the status line and menus need some beside them. A formula without functions needs 73,472 with its helper, and 79,056 in a document that others have open: all of that is in the area at once and a key loads nothing (`t_linkovl`). With 65,536 bytes each Enter in Calc loaded 8 to 15 sections (dosfit.md, fourth pass). The entries that also use functions, decimals and formats need 89,888, and the helper shows 19,376 bytes of texts for functions; that is more than the area, so they load when they take turns: 8 sections for `=MAX(B2,B3)`. A key in Write loads nothing at all, and Cards needs 26,208. So Calc alone decides the size. The last KB was added with candidate 5: the sections had grown a little, and the session of Plan in the smoke test went over its limit of 300 loads. With 80 KB it loads 300 to 303 sections, with 81 KB 277. Since the eighth pass of dosfit.md that no longer holds: Plan loads about 250 with 80, 81 or 82 KB.
 
-Largest sections after that of Calc: dialogs (25,296), Notes (23,488) and the start and end of a session (19,952).
+Largest sections after that of Calc: dialogs (25,376), Notes (23,488) and the service for documents (21,024).
 
 ## 5. Programs of the period
 

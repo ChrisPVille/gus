@@ -11,8 +11,11 @@ int app_doc_sign(const Doc *d)
 
 const char *app_state(const Doc *d, int sign)
 {
-    u16 s = STR_ST_SAVED;
+    u16 s = (u16)doc_share(d);
 
+    if (s != 0)
+        return tui_str((u16)(STR_ST_SHARED - DOC_R_SHARED + s));
+    s = STR_ST_SAVED;
     if (sign == 0)
         sign = doc_modified(d) ? '*' : app_doc_sign(d);
     if (doc_read_only(d))

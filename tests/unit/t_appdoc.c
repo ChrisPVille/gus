@@ -6,6 +6,7 @@
 #include "tui_dt.h"
 #include "app_int.h"
 #include "desk_int.h"
+#include "doc_int.h"
 #include <setjmp.h>
 #ifdef GUS_UNIX
 #include <utime.h>
@@ -525,6 +526,45 @@ static void test_unsaved(void)
     CHECK(doc_list == NULL);
 }
 
+/* The word on the last line, the number that says that it is another one, and whether the
+ * user is asked before it closes: for one of his own and for a shared one. */
+static void test_words(void)
+{
+    static const char *const word[] = {
+        "Changed", "Shared", "Sending", "Joining", "OFFLINE", "Reading", "COPY"
+    };
+    u8 key[GUS_COUNT(word) + 2];
+    Doc *d;
+    u16 i, j;
+
+    begin();
+    (void)toy_init();
+    CHECK_EQ(doc_open(&d, &toy_type, NULL, DOC_CREATE, NULL), GE_OK);
+    CHECK_STR(app_state(d, 0), "");
+    CHECK(!app_doc_asks(d));
+    key[GUS_COUNT(word)] = APP_STATE_KEY(d);
+    CHECK_EQ(ins(d, 0, "x", 0), GE_OK);
+    for (i = 0; i < GUS_COUNT(word); i++) {
+        d->share = (u8)i;
+        CHECK_STR(app_state(d, 0), word[i]);
+        CHECK_EQ(app_doc_asks(d), i == 0 || i == DOC_R_COPY);
+        key[i] = APP_STATE_KEY(d);
+    }
+    d->share = 0;
+    d->read_only = 1;
+    CHECK_STR(app_state(d, 0), "Read only");
+    CHECK(!app_doc_asks(d));
+    key[i + 1] = APP_STATE_KEY(d);
+    d->read_only = 0;
+    for (i = 0; i < GUS_COUNT(key); i++) {
+        CHECK(key[i] != 255);
+        for (j = 0; j < i; j++)
+            CHECK(key[i] != key[j]);
+    }
+    doc_discard(d);
+    end();
+}
+
 int main(int argc, char **argv)
 {
     (void)held;
@@ -540,6 +580,7 @@ int main(int argc, char **argv)
     GT_RUN(test_trouble);
     GT_RUN(test_path_fit);
     GT_RUN(test_unsaved);
+    GT_RUN(test_words);
 #ifdef GUS_UNIX
     GT_RUN(test_unsaved_gold);
 #endif

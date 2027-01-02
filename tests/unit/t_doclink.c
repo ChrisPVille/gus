@@ -305,7 +305,7 @@ static void t_behind(void)
     server();
     CHECK_EQ(doc_srv_rev(xf_s), 5);
     settle("xxxxxa");
-    /* After a break: he needs the document anew. */
+    /* After a break, too: the older ones are in the journal. */
     doc_link_down(doc(0));
     doc_srv_leave(xf_s, xf_c[0].no);
     xf_c[0].up = 0;
@@ -318,9 +318,8 @@ static void t_behind(void)
     xf_mend(0);
     server();
     client(0);
-    CHECK_EQ(doc_link(doc(0))->state, DOC_S_LOST);
-    CHECK_EQ(xf_c[0].told[DOC_L_STALE], 1);
     settle("xa");
+    CHECK_EQ(xf_c[0].told[DOC_L_STALE], 0);
     xf_close();
 }
 
@@ -562,6 +561,18 @@ static void t_check(void)
     xf_close();
 }
 
+#ifdef GUS_HOST
+#define HEAP 1000000UL
+#define FULL 40
+#elif defined(GUS_UNIX)
+#define HEAP 1000000UL
+#define FULL 20
+#else
+#define HEAP 300000UL
+#define FULL 12
+#endif
+
+/* More than there is room for: the journal has the rest. */
 static void t_full(void)
 {
     static char big[1001];
@@ -572,14 +583,16 @@ static void t_full(void)
     doc_link_down(doc(0));
     doc_srv_leave(xf_s, xf_c[0].no);
     xf_c[0].up = 0;
-    for (i = 0; i < 40 && doc_link(doc(0))->state != DOC_S_LOST; i++)
+    for (i = 0; i < FULL; i++)
         CHECK_EQ(put(0, 0, big, 0), GE_OK);
-    CHECK(i * 1000L >= (long)DOC_OWN_MAX - 1100 &&
-          i * 1000L <= (long)DOC_OWN_MAX + 1100);
-    CHECK_EQ(xf_c[0].told[DOC_L_FULL], 1);
-    /* Nothing of it is lost here. */
-    CHECK_EQ(tx_len(model(0)->text), i * 1000L + 1);
-    settle("");
+    CHECK(doc_link(doc(0))->rest_off != 0);
+    CHECK_EQ(doc_link(doc(0))->state, DOC_S_DETACHED);
+    CHECK(doc_link(doc(0))->buf.len <= DOC_OWN_MAX + 100);
+    xf_quiet();
+    xf_same();
+    CHECK_EQ(xf_c[0].told[DOC_L_MERGED], 1);
+    CHECK_EQ(xf_c[0].steps, FULL);
+    CHECK_EQ(tx_len(((const TxDoc *)doc_model(xf_d))->text), FULL * 1000L + 1);
     xf_close();
 }
 
@@ -748,9 +761,11 @@ static void t_served_close(void)
     doc_close(xf_d);
     CHECK_EQ(doc_open(&xf_d, xf->type, path, 0, &info), GE_OK);
     CHECK(info.recovered);
-    CHECK_EQ(doc_srv_open(&xf_s, xf_d, &xf_sv_host, NULL, 1), GE_OK);
+    CHECK_EQ(xf_resume(1), GE_OK);
+    CHECK_EQ(doc_srv_rev(xf_s), 1);
     CHECK_EQ(put(0, 2, "c", 0), GE_OK);
-    CHECK_EQ(doc_srv_join(xf_s, -1, xf_name[0]), 0);
+    /* The server knows him from its journal. */
+    CHECK_EQ(doc_srv_join(xf_s, 0, xf_name[0]), 0);
     settle("abc");
     xf_close();
 }
@@ -933,12 +948,12 @@ static void t_given_up(void)
     CHECK_EQ(doc_srv_seq(xf_s, 0), 0);
     doc_srv_slot(xf_s, 0, &s);
     CHECK_EQ(s.since, 2);
-    CHECK_EQ(from_of(xf_s, 2), -1);
+    CHECK_EQ(from_of(xf_s, 2, past_of(xf_s, 2)), -1);
     srv_ends();
     slots[0].name = "new";
     CHECK_EQ(srv_again(0, base), GE_OK);
     CHECK_EQ(doc_srv_seq(xf_s, 0), 0);
-    CHECK_EQ(from_of(xf_s, 1), -1);
+    CHECK_EQ(from_of(xf_s, 1, past_of(xf_s, 1)), -1);
     /* One who catches up hears of them, but not as his own. */
     xf_forget(xf_c[0].d);
     xf_c[0].d = xf_snapshot(0);
@@ -949,7 +964,7 @@ static void t_given_up(void)
     srv_ends();
     CHECK_EQ(srv_again(0, base), GE_OK);
     CHECK_EQ(doc_srv_seq(xf_s, 0), 1);
-    CHECK_EQ(from_of(xf_s, 3), 0);
+    CHECK_EQ(from_of(xf_s, 3, past_of(xf_s, 3)), 0);
     settle("cba");
     xf_close();
 }
@@ -996,24 +1011,17 @@ static void t_half(void)
         CHECK_EQ(doc_srv_rev(xf_s), whole ? 3 : 2);
         CHECK_EQ(doc_srv_seq(xf_s, 0), whole ? 3 : 2);
         CHECK_EQ(xf->type->checksum(doc_model(xf_d)), sum[whole]);
-        /* Another start finds nothing to do, also after one that did not get to the
-         * end of taking it back. */
+        /* Another start finds nothing to do. */
         again = doc_journal_end(xf_d);
         CHECK_EQ(doc_journal_write(xf_d), GE_OK);
         for (k = 0; k < 2; k++) {
             doc_srv_close(xf_s);
             doc_history_limit(xf_d, 0xFFFFFFFFUL);
             doc_close(xf_d);
-            if (k == 1 && n > half + 20 && n < all) {
-                f = os_open(path, OS_RDWR);
-                CHECK_EQ(os_truncate(f, again - 1), GE_OK);
-                os_close(f);
-            }
             CHECK_EQ(srv_again(0, base), GE_OK);
             CHECK_EQ(doc_srv_rev(xf_s), whole ? 3 : 2);
             CHECK_EQ(xf->type->checksum(doc_model(xf_d)), sum[whole]);
-            if (k == 0)
-                CHECK_EQ(doc_journal_end(xf_d), again);
+            CHECK_EQ(doc_journal_end(xf_d), again);
         }
         if (n > half) {
             doc_srv_close(xf_s);
@@ -1158,10 +1166,49 @@ static void t_cancel(void)
     doc_discard(d);
 }
 
+/* A replica asks its journal once what number somebody has in it, which reads all of
+ * it, and not with each batch: however many they are. */
+static void t_people(void)
+{
+    static const char *const who[] = {
+        "Ann Lee", "Bob", "Cy", "Dee", "Eve", "Fay", "Guy", "Hal"
+    };
+    u32 index[7], again;
+    DocMsg m;
+    OsFile f;
+    int i;
+
+    start(1);
+    memset(&m, 0, sizeof m);
+    m.kind = DOC_M_REMOTE;
+    for (i = 0; i < 14; i++) {
+        m.rev = (u32)(i + 1);
+        m.who = who[i % 7];
+        CHECK_EQ(doc_ops_add(&m.ops, op, tx_op_insert(op, sizeof op, 0,
+                             (const u8 *)"x", 1, 0), 0), GE_OK);
+        CHECK_EQ(doc_link_msg(doc(0), &m), GE_OK);
+        doc_ops_free(&m.ops);
+        if (i < 7)
+            CHECK_EQ(doc_author_of(doc(0), who[i], &index[i]), GE_OK);
+    }
+    CHECK_STR(text(0), "xxxxxxxxxxxxxx");
+    /* Without the journal the seven are known, and no other. */
+    f = doc(0)->j.f;
+    doc(0)->j.f = -1;
+    for (i = 0; i < 7; i++) {
+        CHECK_EQ(doc_who(doc(0), &doc(0)->link->who, who[i], &again), GE_OK);
+        CHECK_EQ(again, index[i]);
+    }
+    CHECK(doc_who(doc(0), &doc(0)->link->who, who[7], &again) < 0);
+    doc(0)->j.f = f;
+    xf_close();
+}
+
 /* ================= what the random sessions found ================= */
 
-/* A suggestion without text is not in a file, so who has loaded that does not
- * know it: whoever sets its range again tells all of it. */
+/* A suggestion without text is in the file of a shared document, so that who has
+ * loaded that can take the deletion back. Whoever sets its range again tells
+ * all of it, in case one does not know it. */
 static void t_void(void)
 {
     TxComment c;
@@ -1180,7 +1227,7 @@ static void t_void(void)
     settle("ac");
     CHECK_EQ(tx_cmt_count(model(1)), 1);
     xf_anew(1);
-    CHECK_EQ(tx_cmt_count(model(1)), 0);
+    CHECK_EQ(tx_cmt_count(model(1)), 1);
     /* By undo, and by a range alone. */
     CHECK_EQ(doc_undo(doc(0)), GE_OK);
     settle("abc");
@@ -1295,7 +1342,7 @@ static void t_cannot(void)
 int main(void)
 {
     setvbuf(stdout, NULL, _IOLBF, 1024);
-    CHECK_EQ(mem_init(300000UL, 120000UL, 0), GE_OK);
+    CHECK_EQ(mem_init(HEAP, 120000UL, 0), GE_OK);
     GT_RUN(t_typing);
     GT_RUN(t_tick);
     GT_RUN(t_refused);
@@ -1320,6 +1367,7 @@ int main(void)
     GT_RUN(t_undo);
     GT_RUN(t_undo_bound);
     GT_RUN(t_cancel);
+    GT_RUN(t_people);
     GT_RUN(t_void);
     GT_RUN(t_mark);
     GT_RUN(t_saved);

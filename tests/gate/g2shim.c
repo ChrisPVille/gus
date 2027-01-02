@@ -33,6 +33,9 @@
  *   G2_TIME to the nanosecond. Then a session is the same, event for event, however
  *   busy this host is. For emu2, whose program waits in every loop that looks at the
  *   clock; if one does not, the clock goes on once it has computed for STUCK seconds.
+ *   Without G2_VT there is no rig and nobody to hold the program (the unit tests of
+ *   tools/rig/dosrun.sh): a wait is over at once, and the clock has moved by its length.
+ *   Then it moves by nothing else, however long the program computes.
  *   G2_NET=1: for programs that talk to each other over sockets. One that stands still
  *   goes on when something comes, without its clock moving, and waiting for room in a
  *   socket takes its time, too. So the rig can let time pass when nobody has anything
@@ -128,6 +131,7 @@ static int64_t alarm_every, alarm_at;
 static int quiet[TTYS];         /* ms that read() waits, by descriptor */
 static int steady;              /* G2_STEADY: vt->at is the time at any moment */
 static int net;                 /* G2_NET */
+static int alone;               /* steady, without a rig */
 static int64_t wall;            /* wall clock of the program - its vt->at */
 static volatile unsigned long waits;
 #define STUCK 2
@@ -258,7 +262,7 @@ static void setup_steady(void)
     steady = 1;
     wall = atol(s) * SEC - vt->at;
     add = atol(s) * SEC - real_ns(CLOCK_REALTIME);
-    if (net)
+    if (net || alone)
         return;                 /* they compute as long as they like */
     signal(SIGVTALRM, look_stuck);
     ((int (*)(__itimer_which_t, const struct itimerval *, struct itimerval *))real("setitimer"))(ITIMER_VIRTUAL, &v, NULL);
@@ -300,6 +304,13 @@ static void setup_vt(void)
             munmap(v, sizeof *v);
             keeps = 0;
         }
+    } else if (getenv("G2_STEADY") != NULL && getenv("G2_TIME") != NULL) {
+        static struct vt own;
+
+        own.until = INT64_MAX;
+        vt = &own;
+        alone = 1;
+        setup_steady();
     }
     note_hist();
 }

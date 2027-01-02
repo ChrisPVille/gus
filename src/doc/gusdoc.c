@@ -159,11 +159,14 @@ void doc_undo_shift(Doc *d, u32 from, u32 to)
         idx[i] = idx[i] - from + to;
     mem_unlock(d->undo);
     if (d->link != NULL) {
-        u32 *off = &d->link->clean_off;
+        u32 *off[3];
 
-        for (i = 0; i < 2; i++, off = &d->link->step_off)
-            if (*off != 0)
-                *off = *off >= from ? *off - from + to : 0;
+        off[0] = &d->link->clean_off;
+        off[1] = &d->link->step_off;
+        off[2] = &d->link->rest_off;
+        for (i = 0; i < 3; i++)
+            if (*off[i] != 0)
+                *off[i] = *off[i] >= from ? *off[i] - from + to : 0;
     }
 }
 
@@ -287,9 +290,14 @@ int doc_need_journal(Doc *d)
  * its beginning. */
 typedef struct Scan {
     u32 head;           /* length of the header, 0: it is no journal */
+    u8 shared;          /* it is one of a shared document */
     u8 states;          /* there are SNAPSHOTs or POINTs */
     u32 good;           /* end of the last good entry */
     u32 rev, all;       /* there */
+    u32 names, names_rev;       /* where WORD entries begin that nothing comes
+                         * behind, 0: there are none */
+    u8 open;            /* JRS_REV, JRS_BACK, JRS_MERGE: it may not be complete; */
+    u32 cut, cut_all, cut_rev;  /* the state in front of it */
     u32 match;          /* the state of our file, by the last SNAPSHOT that
                          * describes it; 0: none does */
     u32 match_all, match_rev;
@@ -374,6 +382,30 @@ static int is_ours(const Doc *d, const JrEntry *e, const FileId *id,
     return *crc == want;
 }
 
+/* What changes a shared document in several entries is there as a whole or not at
+ * all. Looks whether it begins or ends with e, before that is counted. */
+static void look_open(Scan *s, const JrEntry *e)
+{
+    const u8 what = e->kind == JR_SERVER && e->n > 0 ? *e->data : 0;
+
+    if (s->open == JRS_MERGE) {
+        if (what == JRS_DONE)
+            s->open = 0;
+    } else if (what == JRS_REV || what == JRS_BACK || what == JRS_MERGE) {
+        /* What is taken back can be a revision that failed. */
+        if (what != JRS_BACK || s->open == 0) {
+            s->cut = s->good;
+            s->cut_all = s->all;
+            s->cut_rev = s->rev;
+        }
+        s->open = what;
+    } else if (what != 0 || e->kind == JR_SNAPSHOT || e->kind == JR_POINT ||
+               (e->kind == JR_OP && !(e->flags & JRF_REMOTE) &&
+                s->open == JRS_REV)) {
+        s->open = 0;
+    }
+}
+
 /* Reads the entries [off, end) into *s. GE_FORMAT: not all are good. */
 static int scan_entries(const Doc *d, OsFile f, u32 off, u32 end,
                         const FileId *id, const char *user, Scan *s)
@@ -387,6 +419,13 @@ static int scan_entries(const Doc *d, OsFile f, u32 off, u32 end,
 
     s->good = off;
     while (rc == GE_OK && (rc = jr_brief(&jr, &e)) == GE_OK) {
+        look_open(s, &e);
+        if (e.kind != JR_WORD) {
+            s->names = 0;
+        } else if (s->names == 0) {
+            s->names = s->good;
+            s->names_rev = s->rev;
+        }
         s->good = e.end;
         s->rev = e.rev;
         if (e.kind == JR_OP) {
@@ -420,6 +459,18 @@ static int scan_entries(const Doc *d, OsFile f, u32 off, u32 end,
             s->side_id = st.id;
         }
     }
+    /* Names come before the operation that made them: without it there are none
+     * such. For a record set they would be fields. */
+    if (s->names != 0 && (rc == GE_EOF || rc == GE_FORMAT)) {
+        s->good = s->names;
+        s->rev = s->names_rev;
+    }
+    /* This counts as the torn end of a crash, too. */
+    if (s->open != 0 && (rc == GE_EOF || rc == GE_FORMAT)) {
+        s->good = s->cut;
+        s->all = s->cut_all;
+        s->rev = s->cut_rev;
+    }
     return rc == GE_EOF ? GE_OK : rc;
 }
 
@@ -448,6 +499,7 @@ static int scan_journal(const Doc *d, OsFile f, u32 end, const FileId *id,
     if (rc != GE_OK)
         return rc;
     s->head = head.len;
+    s->shared = head.shared;
     if (strncmp(head.type, d->type->name, JR_NAME_MAX - 1) != 0)
         return GE_OK;
     /* The usual case, a clean end and the user who started the journal,
@@ -468,6 +520,8 @@ static int scan_journal(const Doc *d, OsFile f, u32 end, const FileId *id,
 
         t = *s;
         s->match = s->point = s->side = 0;
+        s->names = 0;
+        s->open = 0;
         rc = scan_entries(d, f, start, end, id, user, s);
         if (s->match < start)
             *s = t;
@@ -786,6 +840,29 @@ static int read_point(Doc *d, OsFile f, const FileId *id)
     return rc;
 }
 
+/* The operations of a shared document that the server does not have are read from
+ * its journal, wherever they are in it: the model gives names the numbers that they
+ * had there last. */
+static int keep_numbers(Doc *d)
+{
+    JrReader jr;
+    JrHead h;
+    JrEntry e;
+    int rc;
+
+    /* Those of fields are their places, which operations see to. */
+    if (d->type->names == NULL || d->type->co == NULL || d->type->co->words == NULL)
+        return GE_OK;
+    rc = jr_rd_open(&jr, d->j.f, 0, d->j.size);
+    if (rc == GE_OK)
+        rc = jr_rd_header(&jr, &h);
+    while (rc == GE_OK && (rc = jr_brief(&jr, &e)) == GE_OK)
+        if (e.kind == JR_WORD)
+            rc = doc_set_word(d, &e);
+    d->names_done = 0;
+    return rc == GE_EOF ? GE_OK : rc;
+}
+
 /* Reads the journal of a locked document whose file is `file`. */
 static int attach_journal(Doc *d, int flags, DocOpenInfo *info)
 {
@@ -837,8 +914,11 @@ static int attach_journal(Doc *d, int flags, DocOpenInfo *info)
     /* It is worth nothing without its file, or what stands for that. */
     if (d->stray && (s.match == 0 || (d->made && s.side == 0)))
         return GE_FORMAT;
-    if (s.match != 0)
-        return resume_journal(d, &s, (u32)end, flags & DOC_NORECOVER, info);
+    d->j.shared = s.shared;
+    if (s.match != 0) {
+        rc = resume_journal(d, &s, (u32)end, flags & DOC_NORECOVER, info);
+        return rc == GE_OK && s.shared ? keep_numbers(d) : rc;
+    }
     d->side = s.side != 0;
     doc_drop_side(d);
     rc = set_aside(d, (u32)end, &info->lock);
@@ -873,7 +953,8 @@ void doc_finish_journal(Doc *d, int drop)
     }
     /* Nobody is left to tell about an error. */
     if (jr_sync(&d->j) == GE_OK && drop && d->point == 0 &&
-        (d->hist_max == 0 || d->j.size / HIST_OVER > d->hist_max))
+        (d->hist_max == 0 || d->j.size / HIST_OVER > d->hist_max) &&
+        !doc_unsettled(d))
         doc_prune(d);
     jr_close(&d->j);
 }
@@ -1130,6 +1211,24 @@ static int open_untitled(Doc *d)
     return d->j.f < 0 ? GE_OK : rc;
 }
 
+static const DocRemote *remote;
+
+void doc_remote_set(const DocRemote *r)
+{
+    remote = r;
+}
+
+/* One look for a file, and only for those that have a link file more than that. */
+static void tell_remote(Doc *d)
+{
+    char path[GUS_PATH_MAX];
+    OsStat st;
+
+    if (os_path_sidecar(path, sizeof path, d->path, 'k') == GE_OK &&
+        os_stat(path, &st) == GE_OK)
+        remote->opened(d);
+}
+
 int doc_open(Doc **out, const DocType *type, const char *path, int flags,
              DocOpenInfo *info)
 {
@@ -1177,6 +1276,8 @@ int doc_open(Doc **out, const DocType *type, const char *path, int flags,
     d->next = doc_list;
     doc_list = d;
     *out = d;
+    if (remote != NULL && d->locked)
+        tell_remote(d);
     return GE_OK;
 }
 
@@ -1198,6 +1299,8 @@ static void close_doc(Doc *d, int drop)
 {
     if (d == NULL || doc_busy)
         return;
+    if (d->share != 0 && remote != NULL)
+        remote->closing(d, drop);
     drop = drop || !doc_modified(d);
     if (d->point != 0)
         doc_settle_point(d, drop);
@@ -1242,6 +1345,26 @@ int doc_read_only(const Doc *d)
 int doc_modified(const Doc *d)
 {
     return d->save_pos != d->undo_pos;
+}
+
+u8 doc_state(const Doc *d)
+{
+    u8 s = (u8)(1 + (d->share << 5));
+
+    if (d->save_err)
+        s |= 2;
+    if (d->point)
+        s |= 4;
+    if (d->read_only)
+        s |= 8;
+    if (d->undo_pos != d->save_pos)
+        s |= 16;
+    return d->path[0] ? s : (u8)(s - 1);
+}
+
+int doc_share(const Doc *d)
+{
+    return d->share;
 }
 
 u32 doc_revision(const Doc *d)
@@ -1551,9 +1674,9 @@ static int undo_entry(Doc *d, u32 off, u32 limit, int jflags)
 }
 
 /* Undoes the operations of one step within [from, to), last first; or all of
- * them, which is no undo and not part of it. On an
+ * them, which is no undo and not part of it; what: for the progress. On an
  * error the operations from offset *stop on are undone, the others not. */
-static int run_back(Doc *d, u32 from, u32 to, int all, u32 *stop)
+static int run_back(Doc *d, u32 from, u32 to, int all, int what, u32 *stop)
 {
     static u32 small[RING];
     MemH block = 0;
@@ -1590,7 +1713,7 @@ static int run_back(Doc *d, u32 from, u32 to, int all, u32 *stop)
             if (!all)
                 jflags = JRF_UNDO | JRF_JOIN;
             else if ((++done & 31) == 0 && sum > SAY_OPS)
-                (void)doc_say(DOC_P_RESYNC, done, sum);
+                (void)doc_say(what, done, sum);
         }
         if (rc != GE_OK || count <= cap)
             break;
@@ -1620,15 +1743,16 @@ static int run_forward(Doc *d, u32 from, u32 to, u32 *stop)
     return GE_OK;
 }
 
-int doc_take_back(Doc *d, u32 from, u32 to)
+int doc_take_back(Doc *d, u32 from, u32 to, int what)
 {
     u32 stop;
     int rc = doc_busy ? GE_BUSY : to > d->j.size ? jr_write(&d->j) : GE_OK;
 
     if (rc == GE_OK)
-        rc = run_back(d, from, to, 1, &stop);
+        rc = run_back(d, from, to, 1, what, &stop);
     doc_op_shrink();
-    doc_say_end();
+    if (what == DOC_P_RESYNC)
+        doc_say_end();
     return rc;
 }
 
@@ -1647,7 +1771,7 @@ static int undo(Doc *d)
     if (rc != GE_OK)
         return rc;
     d->brk = 1;
-    rc = run_back(d, from, to, 0, &stop);
+    rc = run_back(d, from, to, 0, 0, &stop);
     if (rc == GE_OK) {
         d->undo_pos--;
         return GE_OK;
@@ -1683,7 +1807,7 @@ static int redo(Doc *d)
         d->undo_pos++;
         return GE_OK;
     }
-    if (stop > from && run_back(d, from, stop, 0, &end) != GE_OK)
+    if (stop > from && run_back(d, from, stop, 0, 0, &end) != GE_OK)
         doc_undo_clear(d);
     return rc;
 }

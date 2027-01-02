@@ -16,14 +16,22 @@ gusdoc: doc_lose_saved doc_say perform doc_apply doc_apply_as put_names doc_tick
 	tick_journal undo_drop undo_entry undo_get step_range \
 	ring_alloc doc_undo_clear doc_flush doc_undo_break doc_model doc_type \
 	doc_path doc_can_undo doc_can_redo doc_idle may_work keep_state tick_point \
-	doc_progress_set doc_trouble_set
-doclink_h: doc_link_did join_last undo_put undo_put_inverse undo_room trim last_of cut_end flags_at \
-	doc_link_msg ack settled clean_now doc_link_tick doc_link_send send_fly put_entry doc_link
+	doc_progress_set doc_trouble_set doc_share doc_state
+# The link of a shared document at rest, and a change of somebody else.
+docrem_h: say send rem_at doc_came came word sooner joining look serve others_join doc_rem_lost \
+	wanted open_all doc_rem_idle doc_rem_joining tell
+lkclient_h: over lk_cl_flush lk_cl_send lk_cl_next lk_cl_done own
+appremote_h: joining app_remote_idle
+doclink_h: doc_link_did undo_put undo_put_inverse doc_link_msg ack settled clean_now doc_link_tick doc_link_send send_fly put_entry doc_link
 # What the same path calls in other modules: an attached document, a key, the tick.
-docxf_h: doc_ops_free doc_ops_at ops_room ops_put doc_ops_add doc_ops_bare
+docxf_h: doc_ops_free ops_room doc_ops_bare
 gusdoc_h: doc_invert
 docjrnl_h: jr_server
-docsync_h: doc_names_out all_words word_seen copy_op
+docsync_h: doc_names_out
+# What of it only Write, Cards and some operations need: keys in Calc fill the area.
+doclink_w: doc_link_free drop_lists join_last undo_room trim last_of cut_end flags_at
+docxf_w: doc_ops_at ops_put doc_ops_add
+docsync_w: has_words
 cabare_h: ca_op_bare bare_raw sides_at side_end ca_raw_begin pass ca_raw_place ca_raw_part \
 	ca_raw_key ca_raw_put
 docsave: doc_saving doc_save_error
@@ -43,7 +51,7 @@ txcmt: tx_cmts_free tx_cmt_range tx_cmt_near tx_sug_near near_one shift in_gap \
 	tx_cmt_count tx_sug_count
 tui_macro: tui_macro_command tui_macro_cmd_state \
 	tui_macro_leave tui_macro_key tui_macro_enter tui_macro_recording
-wrmain: wr_idle in_front command cmd_state
+wrmain: wr_idle in_front command cmd_state show_saving
 wrpage: wr_pages_op wr_pages_free wr_pages_slice wr_page_at wr_pages_valid
 wrwin: wr_win_command show_status wr_win_event wr_win_idle changed \
 	wr_win_paint wr_win_of wr_status_due \
@@ -189,7 +197,7 @@ caline_h: ca_line_accept ready ca_line_fill ca_line_paint room ca_line_begin \
 castore_h: ca_st_read read_cell find block_of entry_near entry_of get_value \
 	ca_st_next next ca_st_value ca_st_mark ca_st_result set_entry \
 	ca_st_fetch ca_st_state ca_st_write make_room set_var ca_st_get \
-	ca_st_formula next_stale note block_for ca_walk_begin ca_walk_at \
+	ca_st_formula next_stale note block_for new_block ca_walk_begin ca_walk_at \
 	ca_walk ca_walk_end cell_there ca_st_kind ca_st_kind_set ca_st_other
 # What kind of number a formula gives: asked at each Enter.
 cakind_h: begin ca_kind_code ca_kind_find ca_kind_again ca_kind_idle ca_kind_format \
@@ -218,7 +226,9 @@ caedit_w: ca_clear ca_col next start
 caarr_w: ca_array_show range_from
 castat_w: more_text
 caline_w: point_text ca_line_cancel
-ffstat_w: ff_stat add_to_sum
+ffstat_w: ff_stat add_to_sum sum_of count fm_next_number
+# Called by each sum, also without a card.
+fmcard_w: fm_sum_add fm_sum_end
 fmcalc_h: fm_calc_changed begin_again unwind add_job fm_calc_step mark_some \
 	add_readers next_cell push calculate step_on empty_list single waits \
 	all_cells
@@ -231,10 +241,44 @@ fmdep_h: fm_deps_each list_of ask_list readers run_spans touching corner \
 	area_of covered enter fm_deps_set home reserve run_at run_enter \
 	run_fits run_new take take_in_hand fm_deps_settle fm_deps_dynamic
 fmeval: fm_val_num fm_val_set
-fmeval_h: fm_eval_begin fm_eval_run finish fm_eval_result arithmetic int_op quick \
+fmeval_h: step push deref set_err fm_ev_usable fm_eval_begin fm_eval_run finish fm_eval_result arithmetic int_op quick \
 	numbers_cmp fm_charge
-fmeval_w: push arguments call constant step fm_scan fm_ret_num fm_ret_int fm_val_to_num \
+fmeval_w: arguments call constant fm_scan fm_ret_num fm_ret_int fm_val_to_num \
 	order_of fm_val_cmp fm_ev_truth if_ends branch fm_ev_unary fm_arg_num
+# The helper that opens under the entry line for a letter in a formula: with cafhelp.
+tui_win_h: tui_win_hint
+# What the beginning of a session calls once in large files: with appmain.
+pr_chars_h: pr_charset_set
+tui_file_h: tui_file_names tui_file_at
+dkkeep_h: dk_keep_apply dk_keep_bytes
+appclip_h: app_clip_open clip_ready
+appdoc_h: app_docs_start app_docs_types left_free
+appremote_w: app_remote_start app_remote_end
+docrem_w: doc_rem_begin
+gusdoc_w: doc_remote_set
+dochist_h: doc_history_policy
+# A window that comes to the front: its name in the frame, the bar of menus, a message.
+tui_win_w: tui_win_caption mark_cut number_all put_number
+tui_menu_h: tui_menu_reset tui_menu_paint_bar
+appmain_h: app_notify app_note_keep
+# What goes when a window, its document or the session is closed. Most of it finds nothing
+# to do, and lies in 15 files.
+wroutl_h: wr_outline_free
+wrspell_w: wr_spell_free wr_spell_end
+gusspell_h: sp_close sp_is_open
+spdict_h: spd_close
+splist_h: spl_free
+wrpage_h: map_free wr_layout_end
+wrfind_h: wr_find_reset
+docsave_h: doc_stop_slices doc_job_drop take_free
+dochist_w: doc_shrink_free
+txdoc_h: tx_doc_free
+gsssheet_h: gss_free
+dkfiles_h: files_destroy
+dkpane_h: dk_pane_free
+dkhome_h: home_destroy
+appprint_h: app_print_drop
+tui_macro_h: tui_macro_stop
 fmfmt_h: fm_format is_general puts_n put fm_entry fm_text_num plain_number
 fmfunc_w: fm_func_def fm_func_find
 fmnum_h: finish fm_from_i32 fm_div fm_int_div fm_quot fm_add add fm_to_i32 short_mul \
@@ -250,9 +294,11 @@ caedit_h: guarded apply ca_begin ca_end ca_flush ca_put ca_type ca_widen ca_need
 caop_h: op_invert apply_cells ca_cell_put ca_op_cell op_apply op_complete put_text \
 	take take_cell take_text change put_cell next_cell cells_begin heard_cells \
 	ca_op_heard mark_of number
-fmcomp_h: of_array argument cell_at close_function close_paren emit flush fm_compile \
+fmcomp_h: cell_at close_paren emit flush fm_compile \
 	number operand rank reference take_value wait_for want_operand \
-	want_operator word word_goes_on quoted if_argument fold_minus text patch
+	want_operator word_goes_on fold_minus
+# Functions and texts, beside what calculates them.
+fmcomp_w: of_array argument close_function word quoted if_argument text patch
 fmdate_h: fm_from_time fm_time_serial
 tui_std: tui_wrap tui_progress_update
 tui_date: tui_week_begin tui_today

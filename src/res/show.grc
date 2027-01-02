@@ -189,6 +189,7 @@ menu MENU_SHOW KC_SHOW
     item "Ve&rsions..." file.versions
     item "&Import..." file.import
     item "&Export..." file.export
+    item "&Work Offline" link.offline
     separator
     item "&Deck Setup..." show.setup
     item "Re&fresh Links" show.refresh

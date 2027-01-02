@@ -263,6 +263,7 @@ menu MENU_CAL KC_CAL
     item "&Import..." cal.import
     item "Write In&vitation..." cal.invite
     item "&Export..." cal.export
+    item "&Work Offline" link.offline
     item "&Print..." file.print
     separator
     item "E&xit" app.quit

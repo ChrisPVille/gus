@@ -105,6 +105,7 @@ enum { WRITE, CALC, CARDS };
 
 static Doc *mine, *theirs;
 static u32 clock;
+static int attached;                /* asked here, doc_link() would load a section */
 static u32 had;                     /* the last batch of his own that came */
 /* What the other one has sent: made before anything is counted, since what he does
  * is not done on this machine. */
@@ -207,22 +208,33 @@ static void tick(int answered)
 {
     doc_tick(mine, clock += 110);
     tk_drain();
-    if (answered && doc_link(mine) != NULL && doc_link(mine)->flying)
+    if (answered && attached && doc_link(mine)->flying)
         answer(mine, DOC_M_ACK, had);
 }
 
 /* ================= keys ================= */
 
-static int formulas;                /* typed in Calc */
+static const char *entry;            /* typed in Calc, each in the next cell below; */
+                                    /* NULL: numbers of three digits */
+
+#define FORMULA "=B2"
+#define FUNCTION "=MAX(B2,B3)"
+/* The texts of the helper for functions are 19 KB. They and what an Enter needs do not
+ * lie in the area together (docs/phase0/dosfit.md, "Ninth pass"), so each of the two
+ * entries in a spell brings 8 sections; 2 more in an attached document. */
+#define FUNCTIONS 16
+#define LINKED 4
 
 static void key(int type, int i)
 {
+    int k;
+
     if (type == WRITE) {
         tk_type((u16)(i % 7 == 6 ? ' ' : 'a' + i % 26));
     } else if (type == CALC) {
-        /* Each in the next cell below. */
-        tk_type((u16)(i % 4 == 3 ? SK_ENTER
-                      : formulas ? (u8)"=B2"[i % 4] : '1' + i % 9));
+        k = i % (entry != NULL ? (int)strlen(entry) + 1 : 4);
+        tk_type((u16)(entry == NULL ? (k == 3 ? SK_ENTER : '1' + i % 9)
+                      : entry[k] ? (u8)entry[k] : SK_ENTER));
     } else {
         tk_type((u16)(i & 1 ? SK_UP : SK_DOWN));
     }
@@ -247,8 +259,31 @@ static void allowed(const char *what, u16 n, u16 limit)
     }
 }
 
-/* with: bits, 1: keys, 2: the others' batches, which may load
- * `most` and `limit` sections, all together. Returns what the keys loaded. */
+/* What to do in a spell. */
+#define KEYS 1
+#define BATCHES 2               /* of the others */
+#define PAUSES 4                /* the clock ticks between any two keys */
+
+/* More than a second passes, as it does for a user at any place between two keys:
+ * the tick of the windows comes, and then idle work. The clock of this test moves
+ * here and nowhere else (STILL in tools/rig/dosrun.sh), so each run is the same. */
+static void pass(void)
+{
+#ifdef GUS_DOS
+    const u32 from = os_ticks();
+    union REGS r;
+
+    /* Not os_sleep(), which is in a section that no key needs. */
+    while (os_ticks() - from < 1100) {
+        r.w.ax = 0x1680;
+        int86(0x2F, &r, &r);
+    }
+#endif
+    tk_drain();
+}
+
+/* with: KEYS, BATCHES, PAUSES. The keys and the batches may load `most` and
+ * `limit` sections, all together. Returns what the keys loaded. */
 static u16 spell(int type, const char *what, int with, u16 most, u16 limit)
 {
     Count k, b;
@@ -263,22 +298,24 @@ static u16 spell(int type, const char *what, int with, u16 most, u16 limit)
             b = k;
             loads = 0;
         }
-        if (with & 1) {
+        if (with & KEYS) {
             was = loads;
+            if (with & PAUSES)
+                pass();
             key(type, i);
             tick(1);
             one_more(&k, was);
         }
-        if (with & 2) {
+        if (with & BATCHES) {
             was = loads;
             it_comes(i);
             one_more(&b, was);
         }
     }
-    if (with & 1)
+    if (with & KEYS)
         tell(what, k.all, k.most, TIMES);
-    if (with & 2)
-        tell(with & 1 ? "  and the batches" : what, b.all, b.most, TIMES);
+    if (with & BATCHES)
+        tell(with & KEYS ? "  and the batches" : what, b.all, b.most, TIMES);
     allowed(what, k.all, most);
     allowed("batches", b.all, limit);
     return k.all;
@@ -313,7 +350,6 @@ static void session(int type, u16 limit)
         { "Cards", "a.grf", "b.grf" }
     };
     int i;
-    u16 own = 0;
 
     printf("%s\n", names[type][0]);
     CHECK(tk_open_mem(80, 25));
@@ -333,12 +369,18 @@ static void session(int type, u16 limit)
     mine = type == WRITE ? wr_docs->doc : type == CALC ? ca_docs->doc
         : cd_wins->book->doc;
     clock = os_ticks();
-    (void)spell(type, "keys, a document of one's own", 1, 0, 0);
+    (void)spell(type, "keys, a document of one's own", KEYS, 0, 0);
+    (void)spell(type, "the same, a tick between any two", KEYS | PAUSES, 0, 0);
     if (type == CALC) {
-        /* Each brings the help for functions and the like, attached or not. */
-        formulas = 1;
-        own = spell(type, "formulas, a document of one's own", 1, 0xFFFF, 0);
-        formulas = 0;
+        /* B brings the help for the functions that begin with it. All of that lies in
+         * the area together. */
+        entry = FORMULA;
+        (void)spell(type, "formulas, a document of one's own", KEYS, 0, 0);
+        (void)spell(type, "the same, a tick between any two", KEYS | PAUSES, 0, 0);
+        entry = FUNCTION;
+        (void)spell(type, "functions, a document of one's own", KEYS, FUNCTIONS, 0);
+        (void)spell(type, "the same, a tick between any two", KEYS | PAUSES, FUNCTIONS, 0);
+        entry = NULL;
     }
 
     /* One that both have from the same file. */
@@ -349,15 +391,23 @@ static void session(int type, u16 limit)
                       NULL), GE_OK);
     CHECK_EQ(doc_link_open(mine, &my_host, NULL, 0, 0), GE_OK);
     CHECK_EQ(doc_link_open(theirs, &their_host, NULL, 0, 0), GE_OK);
+    attached = 1;
     for (i = 0; i < POSTS; i++)
         they_change(type, i);
-    (void)spell(type, "keys, attached", 1, 0, 0);
-    (void)spell(type, "batches of others", 2, 0, limit);
-    (void)spell(type, "keys between batches of others", 3, 0, limit);
+    (void)spell(type, "keys, attached", KEYS, 0, 0);
+    (void)spell(type, "the same, a tick between any two", KEYS | PAUSES, 0, 0);
+    (void)spell(type, "batches of others", BATCHES, 0, limit);
+    (void)spell(type, "keys between batches of others", KEYS | BATCHES, 0, limit);
+    (void)spell(type, "the same, a tick between any two", KEYS | BATCHES | PAUSES, 0, limit);
     if (type == CALC) {
-        formulas = 1;
-        (void)spell(type, "formulas, attached", 1, own, 0);
-        formulas = 0;
+        entry = FORMULA;
+        (void)spell(type, "formulas, attached", KEYS, 0, 0);
+        (void)spell(type, "the same, a tick between any two", KEYS | PAUSES, 0, 0);
+        entry = FUNCTION;
+        (void)spell(type, "functions, attached", KEYS, FUNCTIONS + LINKED, 0);
+        (void)spell(type, "the same, a tick between any two", KEYS | PAUSES,
+                    FUNCTIONS + LINKED, 0);
+        entry = NULL;
     }
     for (i = 0; i < POSTS; i++) {
         doc_ops_free(&post[i].ops);
@@ -367,6 +417,7 @@ static void session(int type, u16 limit)
     doc_link_close(theirs);
     doc_discard(theirs);
     doc_link_close(mine);
+    attached = 0;
     if (type == CARDS) {
         cd_wins->book->drop = 1;
         cd_wins->book->drop_rev = doc_revision(mine);

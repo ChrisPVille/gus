@@ -264,7 +264,11 @@ void tx_cmts_loaded(TxDoc *d);
 /* The ends of all ranges in the order of the text, ends before starts: each
  * is twice the index of its comment, + 1 for an end. An empty range has only
  * a start, a void suggestion or a reply nothing. *n: how many. */
-const u16 *tx_cmts_order(TxCmts *t, u16 *n);
+const u16 *tx_cmts_order(TxCmts *t, u16 *n, int void_too);
+
+/* Begins the text of a suggestion in a file that has no text left, which is there
+ * only for who takes a deletion back: in a shared document. */
+#define TX_VOID '!'
 
 /* ---- pieces of a text (txblame.c) ----
  * A text as it is now, told as pieces of an earlier one and what is new: for

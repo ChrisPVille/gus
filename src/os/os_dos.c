@@ -947,7 +947,7 @@ int os_path_sidecar(char *buf, u16 size, const char *doc, int kind)
     u16 k = (u16)GUS_MIN(strlen(ext), 2);
     u16 dot = (u16)(n == 0 || doc[n - 1] != '.');   /* has none yet */
 
-    if (kind != 'j' && kind != 'l')
+    if (kind != 'j' && kind != 'l' && kind != 'k')
         return GE_RANGE;
     if (n + dot + k + 2U > size)
         return GE_TOOBIG;
@@ -956,7 +956,7 @@ int os_path_sidecar(char *buf, u16 size, const char *doc, int kind)
         buf[n++] = '.';
     memcpy(buf + n, ext, k);
     n = (u16)(n + k);
-    buf[n++] = kind == 'j' ? 'J' : 'L';
+    buf[n++] = (char)(kind - 'a' + 'A');
     buf[n] = '\0';
     return GE_OK;
 }

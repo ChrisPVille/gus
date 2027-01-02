@@ -50,6 +50,61 @@ static void lost(char *buf, u16 size, const DocNote *n)
     }
 }
 
+/* After he was away. 1: he is to take notice of it. */
+static int together(char *buf, u16 size, const char *name, const DocTold *t)
+{
+    char tail[40];
+
+    if (t->what == DOC_L_LATER) {
+        if (t->why == (u8)-GE_CANCEL)
+            gus_fmt(buf, size, tui_str(STR_TOLD_STOPPED), name);
+        else
+            gus_fmt(buf, size, tui_str(STR_TOLD_LATER), name,
+                    tui_reason(-(int)t->why));
+        return t->why != (u8)-GE_CANCEL;
+    }
+    if (t->lost > 0) {
+        gus_fmt(buf, size, tui_str(t->name != NULL ? STR_TOLD_APART
+                                   : STR_TOLD_DROPPED), t->lost, name,
+                t->name != NULL ? os_path_base(t->name) : "");
+        return 1;
+    }
+    gus_fmt(buf, size, tui_str(STR_TOLD_MERGED), name, t->steps, t->theirs);
+    if (t->both > 0) {
+        gus_fmt(tail, sizeof tail, tui_str(STR_TOLD_BOTH), t->both);
+        gus_strlcat(buf, tail, size);
+    }
+    return 0;
+}
+
+static int merge_proc(TuiDlg *d, int msg, int id, void *ctx)
+{
+    if (msg == TUI_DM_INIT)
+        tui_dlg_set_text(d, ID_MERGE_TEXT, (const char *)ctx);
+    if (msg == TUI_DM_BUTTON && id == ID_MERGE_DROP)
+        tui_dlg_end(d, id);
+    return 0;
+}
+
+int app_merge_ask(void *ctx, Doc *d, const DocAsk *a)
+{
+    char buf[240], on[40];
+    TuiDlg *dlg;
+    int r = IDOK;
+
+    on[0] = 0;
+    if (a->of[0])
+        gus_fmt(on, sizeof on, tui_str(STR_MERGE_ON), a->of);
+    gus_fmt(buf, sizeof buf, tui_str(STR_MERGE_ASK), a->steps, on, a->name);
+    dlg = tui_dlg_create(DLG_MERGE, merge_proc, buf);
+    if (dlg != NULL) {
+        r = tui_dlg_run(dlg);
+        tui_dlg_free(dlg);
+    }
+    return r == IDOK ? DOC_ASK_KEEP : r == ID_MERGE_DROP ? DOC_ASK_DROP
+                                                         : DOC_ASK_LATER;
+}
+
 void app_told(void *ctx, Doc *d, const DocTold *t)
 {
     static u32 last;
@@ -86,10 +141,16 @@ void app_told(void *ctx, Doc *d, const DocTold *t)
     } else if (t->what == DOC_L_BACK) {
         gus_fmt(buf, sizeof buf, tui_str(STR_TOLD_WHY), t->steps,
                 tui_reason(-(int)t->why));
+    } else if (t->what == DOC_L_LATER || t->what == DOC_L_MERGED) {
+        if (!together(buf, sizeof buf, name, t)) {
+            app_notify(buf);
+            return;
+        }
     } else {
-        text = t->what == DOC_L_STALE ? STR_TOLD_STALE
-            : t->what == DOC_L_FULL ? STR_TOLD_FULL : STR_TOLD_ANEW;
-        gus_fmt(buf, sizeof buf, tui_str(text), name);
+        text = t->what != DOC_L_STALE ? STR_TOLD_ANEW
+            : t->name != NULL ? STR_TOLD_STALE_COPY : STR_TOLD_STALE;
+        gus_fmt(buf, sizeof buf, tui_str(text), name,
+                t->name != NULL ? os_path_base(t->name) : "");
     }
     app_notify(buf);
     tui_status_loud();

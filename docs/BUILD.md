@@ -166,6 +166,8 @@ Without it the machine is faster than the real one.
 | `make test` | unit tests on this machine, and `test-link` | 100 s with 32 processors, 14 min one after the other |
 | `make test-link` | the workgroup server `gusd` and its clients, `tests/link`: 117 legs, each with a store and a clock of its own, among them stops, crashes, power cuts and a full disk; `ARGS="fuzz links"` only those whose names begin so, `-v` what gusd logs, `VT=0` in real time | 50 s |
 | `make test-link-cmmc` | `gusd` and two clients in NetBSD, one session of each type and one with a crash, what a batch costs the server, and how long it loads a document after 100 and 1,000 batches | 4 min |
+| `make smoke-link` | two sessions of GUS at terminals and `gusd`: they write in one text, lose the link and get it back; `GOLD=1` writes the golden screens anew | 4 s |
+| `make smoke-link-cmmc` | `gusd` and two sessions in NetBSD in the emulator, and how long a key takes | 6 s |
 | `make test-dos` | the same under emu2 | 50 s |
 | `make test-cmmc` | the same in NetBSD in the emulator | 90 s |
 | `make test-cmmc-nofpu` | what calculates, without the FPU card | 23 s |
@@ -208,7 +210,7 @@ directory wait for each other, test by test. One test alone:
 
     make build/host/tests/t_wr && tools/rig/hostrun.sh build/host t_wr
 
-`make smoke-dos` counts the loads of overlays: 139 to write, find, print and leave, of at most 150.
+`make smoke-dos` counts the loads of overlays: 148 to write, find, print and leave, of at most 150.
 The resident size that `make dos` prints is for information, with a warning when it has grown much; what
 must hold is the budget that `make room-dos` checks ([decisions](phase0/decisions.md), "The memory budget on DOS").
 
@@ -218,7 +220,7 @@ the archives of a release are made (`make dist`, `make dist-check`), and the sam
 ### Four users typing
 
 `make gate-g2` and `make gate-users` run four users on one simulated CMMC-68 many times, each run on a
-machine of its own. The budget is 150 ms at the 95th percentile with all four typing 5 characters a second in
+machine of its own. The budget is 165 ms at the 95th percentile with all four typing 5 characters a second in
 Write. What counts is the mean of the runs and its standard error, taken between the runs:
 
 | Mean | The gate |

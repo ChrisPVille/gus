@@ -157,6 +157,11 @@ typedef struct DocNote {
 #define DOC_LOST_SET 4      /* his setting `where` counts */
 #define DOC_LOST_COMMENT 5  /* his text of a comment counts */
 
+/* Gets one operation after the other; each calls it for all of `src`, in their
+ * order, as often as it is called, and ends with the first error. */
+typedef int (*DocPut)(void *ctx, const u8 *op, u16 n, u8 flags);
+typedef int (*DocEach)(void *src, DocPut put, void *ctx);
+
 /* What else co-editing asks of a type. Operations here are bare. Each function
  * may be NULL if there is nothing to do for the type. */
 struct Doc;
@@ -173,7 +178,7 @@ typedef struct DocCo {
     int (*word_id)(void *model, const char *name);
     /* For DocXf.kind_of: in the model, and in an operation. */
     int (*kind)(void *model, u16 id);
-    int (*op_kind)(const u8 *op, u16 n, u16 id);
+    int (*op_kind)(const u8 *op, u16 n, u16 id);    /* id 0: any it has */
     /* An operation of an undo is about to be applied, or on the server any: puts
      * in full what other replicas may not know any more. */
     int (*whole)(void *model, const u8 *op, u16 n, u8 *out, u16 cap,
@@ -191,6 +196,17 @@ typedef struct DocCo {
     /* Server: before a document is attached for the first time, changes in it
      * what the transform cannot deal with. */
     int (*tidy)(struct Doc *d);
+    /* The operations of src, which follow each other and have led to the model as
+     * it is, as fewer ones with the same effect. They belong together.
+     * GE_TOOBIG: it cannot be told shorter. NULL: there is no need. */
+    int (*squeeze)(void *model, DocEach each, void *src, DocPut put, void *ctx);
+    /* An operation of a list goes: whether one behind it has to go, too. NULL:
+     * all do. */
+    int (*needs)(const u8 *gone, u16 gn, u8 gflags, const u8 *op, u16 n);
+    /* The part of the document that it is about, in the words of the user. */
+    void (*about)(void *model, const u8 *op, u16 n, char *buf, u16 size);
+    /* The identifiers that a full operation has made are in no grant any more. */
+    void (*used)(void *model, const u8 *op, u16 n);
     /* Server: looks an operation through once, so that the functions above are
      * called only where they have something to do: DOC_LOOK_*, or GE_FORMAT, also
      * for one that is not bare. NULL: nothing is known. */
@@ -295,6 +311,9 @@ typedef struct Doc Doc;
 #define DOC_P_OPEN 5        /* reading the file: GE_CANCEL from doc_open */
 #define DOC_P_RESYNC 6      /* taking back what a server refused: it cannot be
                              * stopped */
+#define DOC_P_MERGE 7       /* looking what goes together after being away:
+                             * stopping leaves all as it is */
+#define DOC_P_JOIN 8        /* and doing it: it cannot be stopped */
 typedef int (*DocProgress)(int what, u16 permille);
 void doc_progress_set(DocProgress fn);      /* NULL: none, as in batch */
 
@@ -354,6 +373,17 @@ int doc_unsaved_path(char *buf, u16 size, const char *name);
 /* Removes one for good. GE_LOCKED: a session has it. */
 int doc_unsaved_drop(const char *name);
 
+/* ---- the remote back end (docrem.h) ----
+ * Is told of documents that have a link file beside them (os_path_sidecar(), 'k') and
+ * are open for writing. NULL, as in every program without the link code: nobody is, and
+ * nothing looks for one. */
+typedef struct DocRemote {
+    void (*opened)(Doc *d);     /* at the end of doc_open() */
+    /* Before it closes; only of those with doc_share(). drop: doc_discard(). */
+    void (*closing)(Doc *d, int drop);
+} DocRemote;
+void doc_remote_set(const DocRemote *r);
+
 /* Reads a document as it was saved last, without a Doc: the model is the
  * caller's. For export and the like; DocType.load would read the file alone,
  * which may not be complete yet. */
@@ -367,6 +397,18 @@ const char *doc_path(const Doc *d);     /* "" for an untitled document */
 int doc_read_only(const Doc *d);
 int doc_modified(const Doc *d);         /* differs from the saved file */
 u32 doc_revision(const Doc *d);         /* operations applied, ever */
+/* The link of a shared document in a word (docrem.h), or 0: it is an ordinary one. */
+int doc_share(const Doc *d);
+/* Another number when doc_share(), doc_saving(), doc_modified(), doc_read_only(), whether
+ * it has a path or whether there is a doc_save_error() has changed: for a module, which shows
+ * that, to look at in idle time and after each key. Never 255. */
+u8 doc_state(const Doc *d);
+#define DOC_R_SHARED 1      /* all that the user did is at the server */
+#define DOC_R_SENDING 2     /* something has been under way for 2 s */
+#define DOC_R_JOINING 3     /* what the others did is coming */
+#define DOC_R_OFFLINE 4     /* no link: he works on his copy */
+#define DOC_R_READING 5     /* he may only read */
+#define DOC_R_COPY 6        /* it is not tied to the server any more */
 
 /* ---- changing ---- */
 #define DOC_JOIN 0x01       /* same undo step as the previous operation */

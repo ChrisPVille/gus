@@ -1,5 +1,5 @@
 %gus session 1
-# Too far behind for the server: on a live line he sends once more, after a break he gets the document anew
+# Too far behind for the server: on a live line he sends once more, after a break it has the batches from its journal
 type write
 clients 2
 limit 3 10
@@ -59,10 +59,7 @@ r 2
 m 1
 m 1
 d 1
-> stale 1 10
+> joined 1 10
 r 1
-> away 1
-a 1
-a 1
 q
 = fffdb0fe

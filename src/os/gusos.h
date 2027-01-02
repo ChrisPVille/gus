@@ -152,9 +152,10 @@ int os_prog_path(char *buf, u16 size, const char *name);
 /* A fresh temporary file name in the temp directory (file not created). */
 int os_tmp_name(char *buf, u16 size);
 /* The companion ("sidecar") file of a document: kind is 'j' for its journal
- * or 'l' for its lock. Unix: dir/.name.ext.gj and dir/.name.ext.lk.
- * DOS: the extension's first two characters plus J or L (REPORT.GW ->
- * REPORT.GWJ, REPORT.GWL). */
+ * or 'l' for its lock, or 'k' for the link file of a shared document (docrem.h).
+ * Unix: dir/.name.ext.gj, dir/.name.ext.lk and dir/.name.ext.gk.
+ * DOS: the extension's first two characters plus J, L or K (REPORT.GW ->
+ * REPORT.GWJ, REPORT.GWL, REPORT.GWK). */
 int os_path_sidecar(char *buf, u16 size, const char *doc, int kind);
 /* Nonzero if file names are 8.3 and case-insensitive on this system. */
 int os_names_83(void);

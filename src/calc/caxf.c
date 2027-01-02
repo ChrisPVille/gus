@@ -899,6 +899,15 @@ u16 ca_grant_left(const CaBook *b, const char *what)
     return n;
 }
 
+void ca_grant_used(const CaBook *b, const char *what, u16 no)
+{
+    CaGrant *g;
+
+    for (g = b->grants; g != NULL; g = g->next)
+        if (no >= g->at && no < g->end && strcmp(g->what, what) == 0)
+            g->at = (u16)(no + 1);
+}
+
 void ca_grant_end(CaBook *b)
 {
     CaGrant *g;

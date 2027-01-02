@@ -10,6 +10,7 @@
 #include "appprint.h"
 #include "appacc.h"
 #include "appparts.h"
+#include "appremote.h"
 #include "gusform.h"
 #include "tui_int.h"
 #include "gusres.h"
@@ -301,7 +302,7 @@ static int recent_idle(void *ctx)
     if (app_recent_due() && tui_resting())
         app_recent_flush();
     app_remind_look();
-    return 0;
+    return doc_rem_on ? app_remote_idle() : 0;
 }
 
 /* A box for what the document service does in the foreground. */
@@ -317,13 +318,16 @@ int app_doc_progress(int what, u16 permille)
     }
     if (!open)
         tui_progress_begin(tui_str(what == DOC_P_OPEN ? STR_DOC_OPEN
-                                   : what == DOC_P_RESYNC ? STR_DOC_SHARED
+                                   : what == DOC_P_RESYNC || what >= DOC_P_MERGE
+                                         ? STR_DOC_SHARED
                                    : STR_DOC_SAVE),
                            tui_str(what == DOC_P_SAVE ? STR_DOC_SAVING
                                    : what == DOC_P_OPEN ? STR_DOC_READING
                                    : what == DOC_P_REPLAY ? STR_DOC_REPLAY
                                    : what == DOC_P_VERSION ? STR_DOC_VERSION
                                    : what == DOC_P_RESYNC ? STR_DOC_RESYNC
+                                   : what == DOC_P_MERGE ? STR_DOC_MERGE
+                                   : what == DOC_P_JOIN ? STR_DOC_JOIN
                                    : STR_DOC_SHRINK));
     open = 1;
     return tui_progress_update(permille) != GE_OK;
@@ -389,6 +393,8 @@ static int run_session(const AppArgs *a, int argc, char **argv)
         gus_stricmp(a->mod->name, "desk") != 0 && !app_unsaved_offer(a->mod))
         app_new(a->mod->name);
     for (i = a->first; i < argc; i++) {
+        if (app_remote_open(argv[i]))
+            continue;
         if (a->mod != NULL && a->mod != app_module("desk"))
             app_open_in(a->mod, argv[i]);
         else
@@ -399,7 +405,7 @@ static int run_session(const AppArgs *a, int argc, char **argv)
     if (app_module("admin") != NULL)
         app_module_use(app_module("admin"));    /* counts from now on */
 #ifndef GUS_DOS
-    if (tui_esc_first() && !tui_linear)
+    if (tui_esc_first() && !tui_linear && !tui_status_said())
         app_key_note(APP_NOTE_ESC);
 #endif
     r = tui_run();
@@ -408,7 +414,8 @@ static int run_session(const AppArgs *a, int argc, char **argv)
     app_print_drop();
     app_docs_end();
     app_clip_close();
-    tui_shutdown();
+    tui_shutdown();                     /* closes what is open */
+    app_remote_end();
     return r < 0 ? 1 : r;
 }
 

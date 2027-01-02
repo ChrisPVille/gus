@@ -717,10 +717,14 @@ static void handle(const ScrEvent *ev, int shared)
 /* 1 if something other than a key has ended the wait (os_wake_add()). The
  * windows are asked, for what the user waits to see; this is no pause in
  * typing, so background work is not begun. */
+void (*tui_woken)(void);
+
 static int woken(void)
 {
     if (!os_woke())
         return 0;
+    if (tui_woken != NULL)
+        tui_woken();
     clock_old = 1;
     idle_quiet = idle_pos = 0;
     return 1;
