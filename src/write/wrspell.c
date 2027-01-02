@@ -234,15 +234,17 @@ static void map_line(WrLine *e, const Change *c)
 
 /* Runs inside doc_apply(), so on the keystroke path: only lines that the
  * change touches cost more than a comparison or two. */
-void wr_spell_op(WrWin *w, const u8 *op, u16 n)
+void wr_spell_op(WrWin *w, const u8 *op, u16 n, const WrSpan *s)
 {
     WrLine *e;
     Change c;
-    u32 b;
+    const u32 b = s->b;
     u16 i;
 
-    if (dict != D_OPEN || !marks_on || !tx_op_span(op, n, &c.a, &b, &c.delta))
+    if (dict != D_OPEN || !marks_on || !s->any)
         return;
+    c.a = s->a;
+    c.delta = s->delta;
     c.op = op;
     c.n = n;
     c.old = b - (u32)c.delta;
@@ -441,6 +443,7 @@ static void check_line(WrWin *w, WrLine *e)
             bad = 0;
             w->held = 1;
             w->held_pos = e->from + at;
+            w->held_of = w->d->changes - 1;     /* not looked at yet */
         }
         set_marks(w, e, from, (u16)(at + len), at, (u16)(bad ? len : 0));
         e->next = (u8)(at + len);
@@ -455,6 +458,11 @@ static void look_at_held(WrWin *w)
     u32 p = w->held_pos;
     u16 i;
 
+    /* This is asked between all slices of other work. */
+    if (cur == w->held_cur && w->d->changes == w->held_of)
+        return;
+    w->held_cur = cur;
+    w->held_of = w->d->changes;
     if (cur >= p && cur - p <= SP_WORD_MAX) {
         while (p < cur && in_word(tx_char(t, p)))
             p++;

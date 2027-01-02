@@ -16,7 +16,8 @@ struct WrLay {
     WrTargets tg;
     u8 found;                   /* tg is made */
     u8 numbers;                 /* numbers of pages were met, */
-    u8 refs;                    /* references were */
+    u8 refs;                    /* references were, */
+    u8 apart;                   /* notes or fields of other kinds */
     u8 toc_levels;              /* contents: levels in them, */
     u8 toc_part;                /* 1: the text of an entry, 2: its number, */
     u16 toc_next;               /* next place to look at, */
@@ -447,6 +448,7 @@ static void field_run(WrLayout *l, u32 at, PrRun *r)
     int i;
 
     if (kind == WF_NONE) {
+        k->apart = 1;
         if (strcmp(code, "pages") == 0)
             k->numbers = 1;
         return;
@@ -518,6 +520,8 @@ u16 wr_lay_run(void *layout, u32 at, u16 attr, PrRun *r)
 
     if (l->lay->toc_part != 0)
         return toc_run(l->lay, r);
+    if (attr & TXA_NOTE)
+        l->lay->apart = 1;
     if (attr & TXA_FIELD)
         field_run(l, at, r);
     else if (at >= l->lay->t.from && at < l->lay->t.to && r->len > 0 &&
@@ -534,6 +538,7 @@ int wr_lay_new(struct WrLay **out, WrLayout *l)
     if (*out == NULL)
         return GE_NOMEM;
     (*out)->page = l->page;
+    (*out)->toc_levels = 3;     /* wr_lay_para() may begin further down */
     return GE_OK;
 }
 
@@ -567,4 +572,11 @@ int wr_lay_numbers(const WrLayout *l)
 int wr_lay_refs(const WrLayout *l)
 {
     return l->lay->refs;
+}
+
+int wr_lay_plain(const WrLayout *l)
+{
+    const struct WrLay *k = l->lay;
+
+    return !k->numbers && !k->refs && !k->apart && k->forms == NULL;
 }

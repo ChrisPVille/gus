@@ -52,6 +52,26 @@ typedef struct WrPage {     /* where a page starts */
     u16 index;              /* pages before it, empty ones, too */
 } WrPage;
 
+/* What the next count of the pages can take over from one that was made before
+ * the last changes (wrpage.c). */
+typedef struct WrKnown {
+    u32 of;                     /* `changes` up to which the rest holds */
+    u32 from, to;               /* what was changed since, as the text is now:
+                                 * nothing if from > to */
+    u32 paras;                  /* paragraphs the text had */
+    MemH part;                  /* WrPage[] of a count that was broken off ... */
+    u16 parts;                  /* ... and their number; else 0 */
+    u8 plain;                   /* 0: nothing can be taken over */
+} WrKnown;
+
+/* An operation: it changes the text from a to b, as it is then, and makes it
+ * longer by delta. any 0: it changes no text. */
+typedef struct WrSpan {
+    u32 a, b;
+    i32 delta;
+    int any;
+} WrSpan;
+
 struct WrDoc;
 struct WrWin;
 struct WrOutput;
@@ -117,6 +137,7 @@ typedef struct WrDoc {
     i16 first_page;         /* number of the first one */
     u32 pages_of;           /* `changes` it was made at */
     struct WrMap *map;      /* being made */
+    WrKnown known;
     TuiWin *preview;        /* its window (wrprev.c), or NULL */
     u8 map_failed;          /* not to be tried until the next change */
     u8 count_field;         /* the text shows numbers of pages */
@@ -215,6 +236,8 @@ typedef struct WrWin {
     u8 unchecked;           /* some line may need checking */
     u8 held;                /* so may the word where the cursor was: */
     u32 held_pos;
+    u32 held_cur;           /* the cursor when that was looked at last, */
+    u32 held_of;            /* and `changes` */
     u32 note_at;            /* cursor when a comment was last shown */
     struct WrOutl *outl;    /* shows the outline (wroutl.c), else NULL */
 } WrWin;
@@ -290,6 +313,8 @@ u16 wr_page_index(const WrDoc *d, u32 para, u32 off);
 /* The same for the first page with this number, -1: there is none. */
 int wr_page_numbered(const WrDoc *d, u16 no);
 void wr_pages_free(WrDoc *d);
+/* Follows an operation, which `changes` counts already. On the path of a key. */
+void wr_pages_op(WrDoc *d, const u8 *op, u16 n, const WrSpan *s);
 
 /* ---- wrprev.c ---- */
 int wr_preview(WrDoc *d);
@@ -341,7 +366,7 @@ void wr_spell_toggle(void);
 int wr_spell_place(WrWin *w);       /* the window has another size */
 void wr_spell_free(WrWin *w);
 /* Follows an operation, before the views do. */
-void wr_spell_op(WrWin *w, const u8 *op, u16 n);
+void wr_spell_op(WrWin *w, const u8 *op, u16 n, const WrSpan *s);
 int wr_spell_marks(void *ctx, EdView *v, u32 from, u32 to, EdMark *out,
                    int max);
 int wr_spell_slice(WrWin *w);       /* 1 while there is more to do */

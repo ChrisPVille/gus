@@ -11,6 +11,7 @@
 struct GssSource {
     const TxDoc *doc;
     const GssStyle *style[TXS_MAX];     /* by the document's style ids */
+    u32 first;                  /* where the first paragraph starts */
     u32 next;                   /* start of the next paragraph */
     u32 at, end;                /* rest of the current one; its mark */
     u32 table_end;              /* end of the table that ncols is for */
@@ -204,7 +205,8 @@ static int src_rewind(void *ctx)
 {
     GssSource *g = (GssSource *)ctx;
 
-    g->next = g->at = g->end = g->table_end = g->comma = 0;
+    g->next = g->first;
+    g->at = g->end = g->table_end = g->comma = 0;
     g->step = 0;
     g->fitting = 0;
     memset(g->marker, GSS_M_NONE, sizeof g->marker);
@@ -419,6 +421,12 @@ void gss_source_hook(GssSource *g, GssParaFn para, GssRunFn run, void *ctx)
     g->para_fn = para;
     g->run_fn = run;
     g->hook = ctx;
+}
+
+void gss_source_from(GssSource *g, u32 pos)
+{
+    g->first = pos;
+    (void)src_rewind(g);
 }
 
 void gss_source_free(GssSource *g)

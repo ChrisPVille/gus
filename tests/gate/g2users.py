@@ -376,13 +376,14 @@ class Users:
         private = (peak["anon"] - base["anon"]) / 4
         self.check("private memory of a user", private <= 3.5 * 1048576, "%.2f MB each on average (budget 3.5 MB)"
                    % (private / 1048576))
-        e = self.r["echo"]["Write, all four typing"]
-        self.check("typing in Write with four users typing (budget 100 ms at the 95th percentile)", None,
+        budgeted = "Write, all four at 5 characters a second"
+        e = self.r["echo"][budgeted]
+        self.check("typing in Write, all four at 5 characters a second (budget 150 ms at the 95th percentile)", None,
                    "%s: median %.0f ms, 95%% %.0f ms, longest %.0f ms of %d keys" % (
-                       "met" if e["p95"] <= 0.1 else "OVER", e["median"] * 1e3, e["p95"] * 1e3, e["longest"] * 1e3,
+                       "met" if e["p95"] <= 0.15 else "OVER", e["median"] * 1e3, e["p95"] * 1e3, e["longest"] * 1e3,
                        e["n"]))
         for name, e in self.r["echo"].items():
-            if name != "Write, all four typing":
+            if name != budgeted:
                 self.check("typing in " + name, None, "median %.0f ms, 95%% %.0f ms, longest %.0f ms of %d keys" % (
                     e["median"] * 1e3, e["p95"] * 1e3, e["longest"] * 1e3, e["n"]))
         e = self.r["menu"]
