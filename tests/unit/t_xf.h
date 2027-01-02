@@ -523,6 +523,9 @@ static void xf_attach(int c, u32 rev)
     if (rc != GE_OK)
         xf_fail("cannot attach", c, rc);
     xf->grant(k->d);
+    /* What was known of the journal of the document before is nothing here. */
+    k->safe = doc_journal_end(k->d);
+    k->sent = 0;
 }
 
 static void xf_forget(Doc *d)
