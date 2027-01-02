@@ -581,6 +581,68 @@ The resident part went from 200,466 to 200,642 bytes. Tried and left out: `doclo
 10 loads more in Plan, Show, Charts and Cal), and finding the page of the cursor resident (160 bytes, 7 more in
 Suggestions).
 
+## Ninth pass: a formula loads nothing
+
+Measured on 2027-01-02 with 6e7d4a1. `t_linkovl` failed: formulas typed into an attached document loaded 69 sections
+in 24 keys, and 66 were allowed, as many as in a document of one's own.
+
+**The count depended on the host.** The DOS unit tests ran in real time, so a tick of the clock came between any two
+keys, or not. `tools/rig/dosrun.sh` now runs `t_linkovl` with a clock that stands while the program computes and moves
+only when it waits (`G2_STEADY` without a rig, `tests/gate/g2shim.c`). The test lets more than a second pass where it wants a tick: each spell
+of keys is done twice, without a pause and with a tick between any two keys. So the worst case of a user is tested
+in each run, not now and then. On a PC the tick comes about once a second, at any place between keys. In Calc it asks only what is
+resident, and loads nothing now.
+
+The test itself made some of the loads: it asked `doc_link()` after each key of a document that was not attached, which
+brought the 5 KB of `doclink_h`.
+
+**What loaded.** In the lines of `t_linkovl`, "at most 8" is the largest number that one key loaded, not an aim. For `=B2` and Enter these
+took turns, 107,456 bytes with the sections that stayed (114,272 attached), in an area of 82,944:
+
+| Key | Section, bytes | Called for | Now |
+|---|---|---|---|
+| `=`, B | `cafhelp` with `casay`, `caline`, 7,744 | the helper | `cafhelp` with the next two, 6,432 |
+| B | `fmfunc` with `fmmore`, 4,368 | is the function in this edition? | `fmmore`, beside `cafhelp` |
+| B | `tui_win`, 15,056 | `tui_win_hint`, 58 bytes | `tui_win_h`, beside `cafhelp` |
+| Enter | `fmeval`, 6,080 | `deref`, 254 bytes: the value of B2 | `fmeval_h` |
+| Enter | `fmeval_w`, 6,464 | `step`, 632 bytes | `fmeval_h`; `fmeval_w` is for functions only |
+| Enter | `fmcomp_h`, 5,920 | compiling | 3,808; functions and texts in `fmcomp_w`, beside `fmeval_w` |
+| Enter | `fmdec_h`, `cacalc_h`, `caop_h`, `cakind_h` | driven out by the above | they stay |
+| Enter, attached | `cabare_h`, 2,080; `doclink_h`, 4,736 | the operation for the others | `doclink_h` 3,504; what Calc does not call in `doclink_w` |
+
+Together it is 73,472 bytes now, and 79,056 attached: 3,888 are left.
+
+**Functions still load.** `=MAX(B2,B3)` and Enter brings 8 sections, 10 attached. The texts of the helper (`gr_func`,
+19,376) come with the first letter. With them one's own document needs 108,896 bytes, 114,480 attached. While the name is typed they drive out `fmdec_h`, `fmeval_w`, `cacalc_h`,
+`caop_h` and `cakind_h` (43,184), which Enter brings back; the word "Ready" then needs `gr_calc` (7,568), as the texts of the
+helper have pushed it out of the kit's store of texts. Without `gr_func` and `gr_calc` all would fit. To get there the texts would have to be smaller or the helper would have to open
+later, which is no arrangement. `fm_sum_end` and `fm_next_number` are beside `ffstat_w` now: each sum had
+brought 9 KB for the first, and MAX 6 KB for the second.
+
+**Beginning and end.** More than a third of the loads of "Write: type, find, print, leave" came before the first key
+and after the last: short functions that set or free one thing each, in large files. Those of the beginning lie beside `appmain`
+now, those that free something in one section (`AT_START` and `AT_END` in `tools/mk/ovl.mk`). The name of a window, the bar of menus and
+`app_notify` lie beside the status line.
+
+| Loads | Before | Now | Limit |
+|---|---:|---:|---:|
+| 24 keys, formulas, one's own | 66 | 0 | 0 (was not limited) |
+| The same, attached | 69 | 0 | 0 (was 66) |
+| The same with a tick between any two keys, either | 60, 66 | 0 | 0 (new) |
+| 24 keys, functions, one's own; attached | not measured | 16; 20 | 16; 20 (new) |
+| Write: type, find, print, leave | 148 | 115 | 150 |
+| Plan | 261 | 253 | 300 |
+| Show | 242 | 221 | 290 |
+| Charts | 347 | 316 | 430 |
+| Suggestions | 299 | 275 | 300 |
+| Cal | 260 | 256 | 300 |
+| Exchange | 114 | 90 | 150 |
+| Going to Write, Calc, Cards again | 4-7, 11-15, 12-14 | 5-7, 12-16, 12-14 | 20 |
+| More typing in Write, Calc, Cards | 0 | 0 | 0 |
+
+The line "with a tick" was measured before the sections moved but after the test had stopped asking `doc_link()`; without that, the first line
+would be 60. The resident part went from 201,922 to 201,890 bytes; a text in `docrem` that lay in the constants gave 80 of that.
+
 ## If the budget breaks
 
 17 KB of the budget are free (`make room-dos`). The candidates in [dosmem.md](../phase3/dosmem.md) that are not

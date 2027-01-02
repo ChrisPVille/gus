@@ -298,6 +298,9 @@ def divide(source, module, parts):
             for out in others:
                 out.append("extern " + keep + "\n" * (text.count("\n") - keep.count("\n")))
             found = [re.findall(r"\w+", d)[-1] for d in re.split("[,;]", flat.rstrip()[:-1])]
+            pointer = re.match(r"[\w \t*]*\(\*(\w+)\)\(", text)     # to a function
+            if pointer:
+                found = [pointer.group(1)]
         if own:
             names += found
         i += n

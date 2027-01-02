@@ -12,6 +12,12 @@ J=${DOS_JOBS:-$(( $(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2) * 3 / 4 ))}
 # These take the longest, 15 to 45 s: they begin first, so that none is left alone
 # at the end. One that is missing here only costs time.
 LONG="t_recidx t_desk_files t_calc_ui t_calc_file t_calc_rui t_wr_find t_notes t_cards t_wr_note t_wr t_plan_ui t_wr_struc t_show"
+# These count what depends on the clock (loads of overlays: a tick between two keys
+# may bring one). Theirs stands while they compute and moves when they wait
+# (G2_STEADY in tests/gate/g2shim.c): each run is the same, however busy the host.
+# Without that t_linkovl would take ten minutes, for it lets a second pass between keys.
+STILL="t_linkovl"
+SHIM=$(cd "$(dirname "$0")/../../tests/gate" && pwd)/g2shim.c
 one() {
 	t=$1; n=$2
 	d="$B/run/$t"; rm -rf "$d"; mkdir -p "$d"
@@ -25,8 +31,11 @@ one() {
 	t_wr_style) cp "$B/../gen/english.phr" "$d/ENGLISH.PHR" ;;
 	t_wr_thes) cp "$B/../gen/english.gth" "$d/ENGLISH.GTH" ;;
 	esac
+	still=
+	case " $STILL " in *" $t "*) still="LD_PRELOAD=$B/g2shim.so G2_STEADY=1 G2_TIME=1781518320 TZ=UTC" ;;
+	esac
 	if (cd "$d" && EMU2_DRIVE_C="$d" EMU2_DEFAULT_DRIVE=C EMU2_CWD='C:\' \
-	    timeout ${DOS_TIMEOUT:-300} "$EMU2" "T$n.EXE" < /dev/null > out.txt 2> err.txt) &&
+	    timeout ${DOS_TIMEOUT:-300} env $still "$EMU2" "T$n.EXE" < /dev/null > out.txt 2> err.txt) &&
 	    tail -n 1 "$d/out.txt" | grep -q '^PASS'; then
 		tail -n 1 "$d/out.txt" | tr -d '\r' > "$d/result.txt"
 	else
@@ -40,6 +49,9 @@ one() {
 none=
 for t in "$@"; do [ -f "$B/tests/$t.exe" ] || none="$none $t.exe"; done
 [ -z "$none" ] || { echo "dosrun.sh: no such test program in $B/tests:$none" >&2; echo "FAILED: tests (dos)"; exit 2; }
+if [ "$SHIM" -nt "$B/g2shim.so" ]; then
+	gcc -O2 -shared -fPIC -o "$B/g2shim.$$" "$SHIM" -ldl && mv "$B/g2shim.$$" "$B/g2shim.so" || exit 2
+fi
 n=0
 for t in "$@"; do
 	n=$((n + 1))
