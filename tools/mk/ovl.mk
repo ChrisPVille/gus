@@ -10,7 +10,7 @@
 # MODULE is named here, or lies in the resident part.
 
 #
-# What a loop needs has to fit into the 80 KB of the area together (tools/mk/dos.lnk). Big sections
+# What a loop needs has to fit into the 81 KB of the area together (tools/mk/dos.lnk). Big sections
 # of which a loop needs a part are split for that (the store of record files:
 # 44 KB in two sections took a third of the loads); small ones that are always
 # called together are joined, and modules everybody calls (gusio) are resident.

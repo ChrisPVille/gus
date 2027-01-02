@@ -2,15 +2,16 @@
 # directory; the Makefile adds names, objects and the library, tools/mk/ovl.py the
 # sections of tools/mk/ovl.mk. See docs/phase0/dosfit.md.
 system dos
-# 3.8 KB are the most a session used, and the unit tests, which check it, pass
-# with 6 KB (docs/phase0/dosfit.md).
-option stack=10240
+# 3.8 KB are the most a session used (docs/phase0/dosfit.md). The unit tests have as much
+# and check it (WSTACK in the Makefile).
+option stack=6144
 # "option eliminate" would throw out the overlay manager.
 option dynamic
 # Moving, typing and calculating in Calc needs 66 KB at once, and must not load; the
-# rest is for what the status line and menus need beside it.
-# What is over 64 KB here has to be saved in the resident part (ovl.py budget).
-option area=80k
+# rest is for what the status line and menus need beside it. With 80 KB the session of
+# Plan in smoke.py loads 300 sections, with 81 KB 277.
+# Each KB here is one less for documents (make room-dos).
+option area=81k
 # Of an overlaid module only this class is overlaid. Functions that tools/mk/ovl.hot
 # names are in the class HOTCODE and stay resident.
 overlay CODE

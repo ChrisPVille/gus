@@ -6,6 +6,7 @@
 #include "tui_dt.h"
 #include "tui_dlg.h"
 #include "tui_int.h"
+#include "t_hog.h"
 
 static TuiDlg *top(void)
 {
@@ -329,6 +330,27 @@ static void type_in(const char *text)
                                *text == '\033' ? SK_ESC : *text);
     tk_step = typed;
     tk_left = n;
+}
+
+static void hog_all(void)
+{
+    hog(40);
+}
+
+/* A directory that cannot be read for want of memory is not entered. */
+static void test_open_no_memory(void)
+{
+    static const Step s[] = {
+        { 0, 0, see_top }, { SK_ALT | 'l', 0, 0 }, { SK_DOWN, 0, 0 },
+        { SK_DOWN, 0, 0 }, { 0, 0, hog_all }, { SK_ENTER, 0, 0 },
+        { 0, 0, unhog }, { SK_ENTER, 0, 0 }, { 0, 0, see_letters }, { SK_ESC, 0, 0 }
+    };
+
+    make_tree();
+    CHECK(tk_open_mem(80, 25));
+    SCRIPT(s);
+    CHECK_EQ(file("fd", "gw", TUI_FD_OPEN), IDCANCEL);
+    tk_close();
 }
 
 static void test_open(void)
@@ -1201,6 +1223,7 @@ int main(int argc, char **argv)
     GT_RUN(test_msgbox);
     GT_RUN(test_prompt);
     GT_RUN(test_open);
+    GT_RUN(test_open_no_memory);
     GT_RUN(test_save);
     GT_RUN(test_export);
 #ifdef GUS_HOST

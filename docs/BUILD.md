@@ -168,7 +168,8 @@ Without it the machine is faster than the real one.
 | `make test-cmmc-nofpu` | what calculates, without the FPU card | 23 s |
 | `make check` | all four | the sum |
 | `make smoke` | the real program at a terminal, with scripted keys | 15 s |
-| `make smoke-dos` | the same with GUS.EXE | 2 s |
+| `make smoke-dos` | the same with GUS.EXE, and `room-dos` | 3 s |
+| `make room-dos` | the memory budget of GUS-Lite: at least 264 KB free in emu2 with an empty document in Write. Then Write, Calc, Cards, Notes and a search, all open, with 130 KB taken by others | 1 s |
 | `make smoke-cmmc` | the same in NetBSD | 30 s |
 | `make test-print` | PostScript and PDF, checked by other programs | 6 s |
 | `make gate-g1` | a 20-page report on all three, and the budgets for speed | 3 s |
@@ -195,7 +196,9 @@ directory wait for each other, test by test. One test alone:
 
     make build/host/tests/t_wr && tools/rig/hostrun.sh build/host t_wr
 
-`make smoke-dos` counts the loads of overlays: 148 to write, find, print and leave, of at most 150.
+`make smoke-dos` counts the loads of overlays: 139 to write, find, print and leave, of at most 150.
+The resident size that `make dos` prints is for information, with a warning when it has grown much; what
+must hold is the budget that `make room-dos` checks ([decisions](phase0/decisions.md), "The memory budget on DOS").
 
 Tests and the wrapper never touch `~/.gus` or `~/gus`. `docs/RELEASE.md` tells how
 the archives of a release are made (`make dist`, `make dist-check`), and the samples and pictures.

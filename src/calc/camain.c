@@ -126,7 +126,7 @@ int ca_import(const char *path)
 
 int ca_open(const char *path)
 {
-    static DocOpenInfo info;
+    DocOpenInfo info;
     const char *name;
     CaDoc *d = NULL;
     OsStat st;

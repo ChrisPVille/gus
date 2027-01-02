@@ -9,6 +9,7 @@
 #include "gus.h"
 #include "gusscr.h"
 #include "gusos.h"
+#include "gusmem.h"
 #include "guscore.h"
 #include "guschar.h"
 #include "scr_int.h"
@@ -162,7 +163,31 @@ u8 scr_tty_mute;
 static u8 linear;               /* absolute cursor moves only */
 static u8 region;               /* SQ_REGION */
 
-static u8 outb[512];
+/* On DOS, where hardly anybody uses this driver, its buffers are there while it is
+ * open. Elsewhere they are static: every key needs them. */
+#define OUT 512
+#define IN 64
+#define SGRS 4
+/* Sequences built lately. A screen alternates between few renditions. */
+typedef struct Sgr {
+    u8 from_flags, from_color, flags, color;
+    u8 len;                     /* 0: not used */
+    u8 seq[27];
+} Sgr;
+#ifdef GUS_DOS
+typedef struct Bufs {
+    Sgr sgr[SGRS];
+    u8 out[OUT], in[IN];
+} Bufs;
+static Bufs *bufs;
+#define outb (bufs->out)
+#define inb (bufs->in)
+#define sgrs (bufs->sgr)
+#else
+static u8 outb[OUT];
+static u8 inb[IN];
+static Sgr sgrs[SGRS];
+#endif
 static u16 outn;
 
 static int cx, cy;              /* cursor; cx < 0: unknown */
@@ -188,7 +213,7 @@ static void tty_flush(void)
 
 static void out(u8 c)
 {
-    if (outn == sizeof outb)
+    if (outn == OUT)
         tty_flush();
     outb[outn++] = c;
 }
@@ -210,7 +235,7 @@ static void outs(const char *s)
  * done() takes them, up to o. */
 static u8 *room(u16 n)
 {
-    if (outn + n > sizeof outb)
+    if (outn + n > OUT)
         tty_flush();
     return outb + outn;
 }
@@ -395,18 +420,10 @@ static int build_sgr(u8 *b, int reset, u8 flags, u8 color)
     return len;
 }
 
-/* Sequences built lately. A screen alternates between few renditions. */
-#define SGRS 4
-static struct Sgr {
-    u8 from_flags, from_color, flags, color;
-    u8 len;                     /* 0: not used */
-    u8 seq[27];
-} sgrs[SGRS];
-
 static void set_rendition(u8 flags, u8 color)
 {
     u8 b[32];
-    struct Sgr *g;
+    Sgr *g;
     const u8 *s;
     u8 *o;
     int n, m;
@@ -633,7 +650,7 @@ static APART int put_plain(const ScrCell *c, int n)
 
     if (cur_raw > 0xFF)
         return 0;
-    n = GUS_MIN(n, (int)(sizeof outb - outn));
+    n = GUS_MIN(n, (int)(OUT - outn));
     if (n <= 0)
         return 0;
     left = (u16)n;
@@ -657,9 +674,9 @@ static APART int put_plain(const ScrCell *c, int n)
 
 /* The sequence from a rendition to another in the same colour, if it was sent
  * lately, else NULL. */
-static const struct Sgr *sent_lately(u8 from, u8 flags)
+static const Sgr *sent_lately(u8 from, u8 flags)
 {
-    const struct Sgr *g = &sgrs[(flags ^ (from >> 1) ^ cur_color) & (SGRS - 1)];
+    const Sgr *g = &sgrs[(flags ^ (from >> 1) ^ cur_color) & (SGRS - 1)];
 
     return g->len != 0 && g->flags == flags && g->from_flags == from &&
         g->color == cur_color && g->from_color == cur_color ? g : NULL;
@@ -672,7 +689,7 @@ static const struct Sgr *sent_lately(u8 from, u8 flags)
 static APART int put_marked(const ScrCell *c, int n)
 {
     const u8 at = (u8)(tc.colors ? 2 : 1), raw = (u8)cur_raw;
-    const struct Sgr *on, *off;
+    const Sgr *on, *off;
     const u8 *p = &c->ch, *s;
     u8 *o;
     u8 k, ch;
@@ -975,7 +992,6 @@ static void tty_bell(void)
 static u16 esc_ms = SCR_ESC_MS; /* how long a sequence may be under way */
 static u8 flow_mode;            /* SCR_FLOW_* */
 static u8 asked;                /* for the long form of keys */
-static u8 inb[64];
 static u16 inpos, inlen;
 static u8 fresh;                /* bytes arrived since in_time was set */
 static u32 in_time;             /* when the last bytes arrived */
@@ -987,9 +1003,9 @@ static int fill_input(u16 timeout_ms)
     i16 r;
 
     if (!redirected)
-        r = os_tty_read(inb, sizeof inb, timeout_ms);
+        r = os_tty_read(inb, IN, timeout_ms);
     else if (source != NULL)
-        r = source(inb, sizeof inb, timeout_ms);
+        r = source(inb, IN, timeout_ms);
     else
         r = (i16)(timeout_ms == 0xFFFF ? GE_EOF : 0);
     inpos = 0;
@@ -1123,18 +1139,42 @@ static int can_ask(const char *type)
     return strncmp(type, "xterm", 5) == 0 || strncmp(type, "tmux", 4) == 0;
 }
 
+/* Takes the buffers, or gives them back. */
+static int have_bufs(void)
+{
+#ifdef GUS_DOS
+    if (bufs == NULL)
+        bufs = (Bufs *)mem_palloc(sizeof *bufs);
+    return bufs != NULL;
+#else
+    return 1;
+#endif
+}
+
+static void drop_bufs(void)
+{
+#ifdef GUS_DOS
+    mem_pfree(bufs);
+    bufs = NULL;
+#endif
+}
+
 static int tty_open(ScrCaps *caps)
 {
     const char *name;
     int r, w, h;
 
+    if (!have_bufs())
+        return GE_NOMEM;
     asked = 0;
     if (redirected) {
         tc = redir_caps;
     } else {
         r = os_tty_open();
-        if (r != GE_OK)
+        if (r != GE_OK) {
+            drop_bufs();
             return r;
+        }
         name = scr_tty_mute ? NULL : os_getenv("GUSTERM");
         if (name == NULL || !scr_tty_caps(name, &tc)) {
             name = os_tty_type();
@@ -1159,7 +1199,7 @@ static int tty_open(ScrCaps *caps)
         : named != CH_AUTO ? named : CH_ASCII;
     told = caps;
     *caps = tc;
-    memset(sgrs, 0, sizeof sgrs);
+    memset(sgrs, 0, SGRS * sizeof(Sgr));
     linear = (u8)(!tc.line_draw && !tc.scroll_region);
     region = (u8)(tc.seqs & SQ_REGION);
     rtop = 0;
@@ -1190,6 +1230,7 @@ static void tty_close(void)
         tty_flush();
         if (!redirected)
             os_tty_close();
+        drop_bufs();
         tc.cols = 0;
         return;
     }
@@ -1211,6 +1252,7 @@ static void tty_close(void)
     tty_flush();
     if (!redirected)
         os_tty_close();
+    drop_bufs();
     tc.cols = 0;                /* closed */
 }
 

@@ -10,7 +10,7 @@ implement them.
 ## Before you write code
 
 1. Read `docs/CODING.md` completely. Its rules are binding and most of them
-   exist because of the DOS target (16-bit `int`, 16-bit `size_t`, 16 KB
+   exist because of the DOS target (16-bit `int`, 16-bit `size_t`, 6 KB
    stack, 64 KB segments) or the 68010 (alignment, speed).
 2. Read the contract header(s) named in your brief and the headers of the
    layers you call: `src/include/gus.h`, `src/core/guscore.h`,
@@ -77,8 +77,8 @@ implement them.
 - Library code is compiled with warnings as errors (`-wx -we`). Typical
   complaints: unused variables, `if (x = y)`, unreferenced statics, missing
   prototypes, comparing signed with unsigned.
-- Stack is 16 KB: no large automatic arrays (limit 256 bytes), no deep
-  recursion. Put scratch buffers in `static` storage or gusmem blocks.
+- Stack is 6 KB: no large automatic arrays (limits in `docs/CODING.md`), no deep
+  recursion. Put scratch buffers in gusmem blocks.
 - String literals and `static const` data go to code segments (`-zc`),
   other statics over 64 bytes to far data: total size is fine, but each
   single object must stay well under 32 KB.
@@ -87,9 +87,10 @@ implement them.
 
 ## The DOS budget
 
-GUS.EXE may keep 225,280 bytes resident with an overlay area of 64 KB; what the
-area has more (it is 80 KB) counts as resident. `make smoke-dos` checks it.
-Details are in `docs/phase0/dosfit.md`.
+With an empty document open in Write, 264 KB must be free in emu2. `make room-dos`, a part of
+`make smoke-dos`, checks it. The sentence behind it is in `docs/phase0/decisions.md` ("The memory
+budget on DOS"), where the memory goes in `docs/phase3/dosmem.md`, and how overlays work in
+`docs/phase0/dosfit.md`. The resident size that `make dos` prints is for information.
 
 - Static data, string literals of code and `static const` tables are resident
   even if the file is overlaid: texts go to `src/res/`, buffers to gusmem.

@@ -10,6 +10,7 @@
 #include <direct.h>
 #include <dos.h>
 #include <i86.h>
+#include <malloc.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -174,6 +175,11 @@ int os_init(int argc, char **argv)
     unsigned drive;
     int rc;
 
+    /* To keep the arguments and a table of the environment the C library has made its
+     * near heap as large as it can get, 27 KB. What is not in use goes back to DOS.
+     * It cannot grow again, as the working memory comes to lie behind it: nothing here
+     * calls malloc(), and the library does not after the start. */
+    _nheapshrink();
     _harderr(crit_error);
     _dos_getdrive(&drive);
     os_lfn_init(room.lfn, (int)drive);

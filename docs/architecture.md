@@ -712,10 +712,10 @@ reads address books with `gusrec`; neither needs the other module.
 flowchart TB
     subgraph conv[Conventional memory]
         dos[DOS, drivers]
-        res[Resident code and data, 205 KB of at most 209<br/>kit, editor and text hot paths, overlay manager,<br/>hot halves of modules, DGROUP about 21 KB]
-        ovl[Overlay area, 80 KB<br/>259 sections of at most 29 KB, loaded on call]
-        stack[Stack, 10 KB]
-        heap[gusmem heap: the rest, about 330 KB under the emulator<br/>documents, records, resources in use]
+        res[Resident code and data, 194 KB<br/>kit, editor and text hot paths, overlay manager,<br/>hot halves of modules, DGROUP about 21 KB]
+        ovl[Overlay area, 81 KB<br/>261 sections of at most 29 KB, loaded on call]
+        stack[Stack, 6 KB]
+        heap[gusmem heap: the rest, 352 KB under the emulator<br/>documents, records, resources in use]
     end
     exe[(GUS.EXE on disk<br/>overlay sections, resources;<br/>installed: a file for each module, CALC.OVL ...)]
     exe -.loads.-> ovl

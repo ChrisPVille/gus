@@ -857,14 +857,16 @@ int pl_sched_idle(PlWin *w)
 
 static void import(PlWin *w)
 {
-    static char path[GUS_PATH_MAX];
+    char *const path = (char *)app_kept(KEPT_PLAN_IN, GUS_PATH_MAX, tui_str(STR_PL_IMPORT));
     u16 added = 0, unknown = 0;
     OsFile f;
     int rc, fmt;
 
+    if (path == NULL)
+        return;
     if (path[0] == 0)
-        gus_strlcpy(path, app_start_dir(), sizeof path);
-    if (tui_file_dialog(tui_str(STR_PL_IMPORT), path, sizeof path, "ics;csv",
+        gus_strlcpy(path, app_start_dir(), GUS_PATH_MAX);
+    if (tui_file_dialog(tui_str(STR_PL_IMPORT), path, GUS_PATH_MAX, "ics;csv",
                         TUI_FD_OPEN) != IDOK)
         return;
     fmt = pl_format(os_path_ext(path));
@@ -901,20 +903,22 @@ static int close_file(OsFile f, const char *path, int rc)
 /* Writes what is shown. */
 static void export(PlWin *w)
 {
-    static char path[GUS_PATH_MAX];
+    char *const path = (char *)app_kept(KEPT_PLAN_OUT, GUS_PATH_MAX, tui_str(STR_PL_EXPORT));
     static u8 last;
     TuiExport x;
     OsFile f;
     int rc;
 
+    if (path == NULL)
+        return;
     if (path[0] == 0)
-        (void)os_path_join(path, sizeof path, app_start_dir(),
+        (void)os_path_join(path, GUS_PATH_MAX, app_start_dir(),
                            tui_str(STR_PL_EXPORT_NAME));
     memset(&x, 0, sizeof x);
     x.title = STR_PL_EXPORT;
     x.types = STR_PL_X_TYPES;
     x.type = last;
-    if (tui_export_dialog(&x, path, sizeof path) != IDOK)
+    if (tui_export_dialog(&x, path, GUS_PATH_MAX) != IDOK)
         return;
     last = (u8)x.type;
     f = os_open(path, OS_WR | OS_CREATE | OS_TRUNC);

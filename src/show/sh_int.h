@@ -388,6 +388,7 @@ typedef struct ShPaper {
     u32 line;                   /* its next line */
     PrLen lx, ly, lw;           /* where that goes, and its room */
     PrOut *to;                  /* NULL: it is only measured */
+    u8 row[256];                /* the text of a row of a table */
 } ShPaper;
 
 void sh_paper_begin(ShPaper *p, ShDeck *k, const GssSheet *sheet,

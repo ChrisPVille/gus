@@ -53,6 +53,30 @@ void app_dir_text(char *buf, u16 size, const char *path, u16 len)
     (void)os_path_show(buf);
 }
 
+/* ---- what dialogs were left with ---- */
+
+static void *kept[KEPT_COUNT];
+
+void *app_kept(int which, u16 size, const char *title)
+{
+    if (kept[which] == NULL) {
+        kept[which] = mem_pcalloc(size);
+        if (kept[which] == NULL)
+            tui_error(title, GE_NOMEM);
+    }
+    return kept[which];
+}
+
+void app_kept_free(void)
+{
+    int i;
+
+    for (i = 0; i < KEPT_COUNT; i++) {
+        mem_pfree(kept[i]);
+        kept[i] = NULL;
+    }
+}
+
 /* ---- where documents go ---- */
 
 u8 app_no_file;

@@ -17,6 +17,7 @@ Phase 3 follows Phase 2A (released as 0.2.0-alpha2). The owner approved this pla
 - For each cross-program feature in the Lite edition (links between documents, charts in Write, mail merge, search across modules, packets), what it costs resident and what dropping it would free.
 - Outcome: a new DOS budget stated as "fits on 640 K with this named set of utilities loaded", replacing the 208,896-byte resident limit, and a list of proposed cuts for the owner to mark.
 - No cut is made before the owner marks it.
+- Done: [dosmem.md](phase3/dosmem.md), with the new budget and candidates 1, 5 and 8 carried out.
 
 ## Step 1: transform (SY-9), host only
 - Design first: one transform for text, grid and record sets, on the operations the editors already emit; written as `docs/phase3/transform.md`.
@@ -24,6 +25,7 @@ Phase 3 follows Phase 2A (released as 0.2.0-alpha2). The owner approved this pla
 - Packets merge operations with it (closes the gap in SY-8).
 
 ## Step 2: journal written in place
+- **Not taken (owner, 2027-01-01):** built and measured; the gain was small and some worst cases were worse. See the record "The journal stays as it is" in phase0/decisions.md. What follows was the plan.
 - Before the server, because the server keeps journals too. Old journals are still read once.
 - Proved by the power-cut leg of Gate G2 on three targets.
 

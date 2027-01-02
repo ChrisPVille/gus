@@ -7,6 +7,10 @@
 #include "t_child.h"
 #include <stdlib.h>
 
+#ifdef GUS_DOS
+#include <dos.h>
+extern unsigned __near _STACKTOP;   /* of the C library: where its near heap begins */
+#endif
 #ifdef GUS_UNIX
 extern int putenv(char *);          /* not declared in strict C89 mode */
 #endif
@@ -655,6 +659,32 @@ static void test_create_like(void)
     os_remove("like.txt");
 }
 
+#ifdef GUS_DOS
+/* os_init() gave the near heap back but for the arguments and the environment. They stay
+ * good when all memory is taken, and files still open. */
+static void test_near_heap(int argc, char **argv)
+{
+    static void *taken[128];
+    const u16 __far *mcb = (const u16 __far *)MK_FP(_psp - 1, 3);
+    u16 end = (u16)(_psp + *mcb), heap, n = 0, size;
+
+    heap = (u16)(FP_SEG(&gt_checks) + (_STACKTOP >> 4));
+    CHECK(end >= heap && end - heap < 1024 / 16);
+    for (size = 32000; size >= 16; size /= 2)
+        while (n < GUS_COUNT(taken) && (taken[n] = os_seg_alloc(size)) != NULL)
+            memset(taken[n++], 0xDD, size);
+    CHECK(os_mem_budget() == 0);
+    CHECK_EQ(argc, 1);
+    CHECK_STR(argv[0] + strlen(argv[0]) - 4, ".EXE");
+    CHECK(os_getenv("PATH") != NULL);
+    CHECK_EQ(put_file("full.txt", "full"), GE_OK);
+    CHECK_STR(get_file("full.txt"), "full");
+    CHECK_EQ(os_remove("full.txt"), GE_OK);
+    while (n > 0)
+        os_seg_free(taken[--n]);
+}
+#endif
+
 int main(int argc, char **argv)
 {
 #ifdef GUS_UNIX
@@ -670,6 +700,9 @@ int main(int argc, char **argv)
         return GT_END();
     }
     program = argv[0];
+#ifdef GUS_DOS
+    test_near_heap(argc, argv);
+#endif
     GT_RUN(test_files);
     GT_RUN(test_truncate);
     GT_RUN(test_copy_mode);

@@ -117,7 +117,7 @@ where the result is different it is given.
   .OVL files beside it. Write from 720 KB would need rarer sections moved out of GUS.EXE into an .OVL file, and a manager that
   finds that on the second disk; the owner calls it nice to have (phase0/decisions.md). LT-7 says two disks for the set of
   720 KB, it has three.
-- Resident memory: 205,906 of 208,896 bytes are used. A module that nobody
+- Memory on DOS: 281 KB are free in emu2 with an empty document in Write, 264 are needed (`make room-dos`). A module that nobody
   opens still costs up to 6.4 KB, mostly string constants. A dialog opened over a document
   costs 5-10 loads of overlays.
 - Locks are files and can go stale. PCs that share a drive need different `GUSHOST` settings, or each treats
@@ -244,3 +244,4 @@ Steps 1 to 5 are in. Still to do:
 - Try flow control on a real VT100, at 9600 and at 19200 baud: during a long recalculation in Calc, and during a long
   redraw (Page Down held in a full window, smooth scroll on). GUS obeys an XOFF when it next looks at the input; see
   whether characters are lost (the terminal shows a checkerboard character). Accepted until then.
+- The longest key with four sessions open and three at rest (gate G2, users) moves from about 62 to about 104 ms when 512 unused bytes are added to one function of the old code (12 start times each, 2027-01-01). So before-and-after figures for the longest key mean little until this is understood. Not looked into.

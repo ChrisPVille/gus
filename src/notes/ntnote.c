@@ -193,7 +193,7 @@ static int open_note(Notes *n, const char *path, int write, DocOpenInfo *info)
 
 int nt_show(Notes *n, int write)
 {
-    static DocOpenInfo info;
+    DocOpenInfo info;
     char path[GUS_PATH_MAX];
     u32 pos = 0;
     MemH line = 0;

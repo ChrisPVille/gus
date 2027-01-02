@@ -123,6 +123,15 @@ int app_setting_set(const char *key, const char *value);    /* and saves */
  * and without the name of a file, in that of his data (~/gus, GUSDATA). Good until
  * the next call. */
 const char *app_start_dir(void);
+/* What a dialog was left with, for the next time: `size` bytes, zeros at first, that
+ * are there from the first use to the end of the session. `title` heads the message if
+ * there is no memory; then NULL. */
+enum {
+    KEPT_CARDS_IN, KEPT_CARDS_OUT, KEPT_PLAN_IN, KEPT_PLAN_OUT, KEPT_CAL_IN,
+    KEPT_CAL_OUT, KEPT_CAL_INVITE, KEPT_TERM_LOG, KEPT_TERM_TEXT, KEPT_RUN,
+    KEPT_SEARCH, KEPT_WRITE_FIND, KEPT_CALC_FIND, KEPT_COUNT
+};
+void *app_kept(int which, u16 size, const char *title);
 
 /* ---- recent documents (DK-1) ----
  * <config>/recent: one path per line, newest first, at most 16; behind a tab

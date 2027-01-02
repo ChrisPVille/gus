@@ -3,6 +3,7 @@
 #include "gus.h"
 #include "gtest.h"
 #include "t_desk.h"
+#include "t_hog.h"
 
 static DkPane p;
 
@@ -94,6 +95,18 @@ static void test_paths(void)
     while (dk_cut_last(buf) != NULL)
         ;
     CHECK(dk_is_root(buf));
+    /* What is cut off stays readable, at the root and in a full buffer, too. */
+    gus_strlcpy(buf, "/a/bc", sizeof buf);
+    CHECK_STR(dk_cut_last(buf), "bc");
+    CHECK_STR(buf, "/a");
+    CHECK_STR(dk_cut_last(buf), "a");
+    CHECK_STR(buf, "/");
+    CHECK(dk_cut_last(buf) == NULL);
+    memset(buf, 'x', sizeof buf - 1);
+    buf[0] = '/';
+    buf[sizeof buf - 1] = 0;
+    CHECK_EQ(strlen(dk_cut_last(buf)), sizeof buf - 3);
+    CHECK_STR(buf, "/");
 }
 
 static void test_list(void)
@@ -107,6 +120,10 @@ static void test_list(void)
     CHECK_EQ(list(td_abs("work"), "BETA.TOY" +
                           (os_names_83() ? 0 : 8)), GE_OK);
     CHECK(!p.reading);
+    CHECK_STR(names(), all);
+    hog(40);                            /* the old listing stays */
+    CHECK_EQ(dk_pane_list(&p, td_abs("work/letters"), NULL), GE_NOMEM);
+    unhog();
     CHECK_STR(names(), all);
     CHECK_EQ(p.cur, os_names_83() ? 4 : 0);
     dk_pane_get(&p, 3, &e);

@@ -54,7 +54,7 @@ typedef struct Form {
     char dir[GUS_PATH_MAX];
     u16 flags;
 } Form;
-static Form form;
+static Form *form;              /* from app_kept() while the dialog is in use */
 
 /* ================= the hits ================= */
 
@@ -590,13 +590,13 @@ static int parse_date(const char *s, int days, u32 *t)
 static void make_query(FindQuery *q)
 {
     memset(q, 0, sizeof *q);
-    gus_strlcpy(q->text, form.text, sizeof q->text);
-    gus_strlcpy(q->name, form.name, sizeof q->name);
-    gus_strlcpy(q->exts, form.exts, sizeof q->exts);
-    q->flags = form.flags;
+    gus_strlcpy(q->text, form->text, sizeof q->text);
+    gus_strlcpy(q->name, form->name, sizeof q->name);
+    gus_strlcpy(q->exts, form->exts, sizeof q->exts);
+    q->flags = form->flags;
     q->per_file = PER_FILE;
-    parse_date(form.from, 0, &q->from);
-    parse_date(form.to, 1, &q->to);
+    parse_date(form->from, 0, &q->from);
+    parse_date(form->to, 1, &q->to);
 }
 
 /* The directories: the one asked for, or that of the setting home.dir (else
@@ -609,8 +609,8 @@ static int begin(Find **out, const FindQuery *q)
 
     if (rc != GE_OK)
         return rc;
-    if (form.dir[0]) {
-        rc = dk_resolve(dir[0], sizeof dir[0], cwd, form.dir);
+    if (form->dir[0]) {
+        rc = dk_resolve(dir[0], sizeof dir[0], cwd, form->dir);
     } else {
         rc = os_dir_home(dir[1], sizeof dir[1]);
         if (rc == GE_OK)
@@ -698,13 +698,13 @@ static void read_form(TuiDlg *d)
 {
     const int how = tui_dlg_get_radio(d, ID_FI_WORDS);
 
-    tui_dlg_get_text(d, ID_FI_TEXT, form.text, sizeof form.text);
-    tui_dlg_get_text(d, ID_FI_NAME, form.name, sizeof form.name);
-    tui_dlg_get_text(d, ID_FI_EXTS, form.exts, sizeof form.exts);
-    tui_dlg_get_text(d, ID_FI_FROM, form.from, sizeof form.from);
-    tui_dlg_get_text(d, ID_FI_TO, form.to, sizeof form.to);
-    tui_dlg_get_text(d, ID_FI_DIR, form.dir, sizeof form.dir);
-    form.flags = (u16)((how == ID_FI_REGEX ? FQ_REGEX :
+    tui_dlg_get_text(d, ID_FI_TEXT, form->text, sizeof form->text);
+    tui_dlg_get_text(d, ID_FI_NAME, form->name, sizeof form->name);
+    tui_dlg_get_text(d, ID_FI_EXTS, form->exts, sizeof form->exts);
+    tui_dlg_get_text(d, ID_FI_FROM, form->from, sizeof form->from);
+    tui_dlg_get_text(d, ID_FI_TO, form->to, sizeof form->to);
+    tui_dlg_get_text(d, ID_FI_DIR, form->dir, sizeof form->dir);
+    form->flags = (u16)((how == ID_FI_REGEX ? FQ_REGEX :
                         how == ID_FI_PHRASE ? FQ_PHRASE : 0) |
                        (tui_dlg_get_check(d, ID_FI_CASE) ? FQ_CASE : 0) |
                        (tui_dlg_get_check(d, ID_FI_WORD) ? FQ_WORD : 0));
@@ -718,17 +718,17 @@ static int dialog(TuiDlg *d, int msg, int id, void *ctx)
     u32 t;
 
     if (msg == TUI_DM_INIT) {
-        tui_dlg_set_text(d, ID_FI_TEXT, form.text);
-        tui_dlg_set_text(d, ID_FI_NAME, form.name);
-        tui_dlg_set_text(d, ID_FI_EXTS, form.exts);
-        tui_dlg_set_text(d, ID_FI_FROM, form.from);
-        tui_dlg_set_text(d, ID_FI_TO, form.to);
-        tui_dlg_set_text(d, ID_FI_DIR, form.dir);
-        tui_dlg_set_radio(d, form.flags & FQ_REGEX ? ID_FI_REGEX :
-                          form.flags & FQ_PHRASE ? ID_FI_PHRASE
+        tui_dlg_set_text(d, ID_FI_TEXT, form->text);
+        tui_dlg_set_text(d, ID_FI_NAME, form->name);
+        tui_dlg_set_text(d, ID_FI_EXTS, form->exts);
+        tui_dlg_set_text(d, ID_FI_FROM, form->from);
+        tui_dlg_set_text(d, ID_FI_TO, form->to);
+        tui_dlg_set_text(d, ID_FI_DIR, form->dir);
+        tui_dlg_set_radio(d, form->flags & FQ_REGEX ? ID_FI_REGEX :
+                          form->flags & FQ_PHRASE ? ID_FI_PHRASE
                                                  : ID_FI_WORDS);
-        tui_dlg_set_check(d, ID_FI_CASE, form.flags & FQ_CASE);
-        tui_dlg_set_check(d, ID_FI_WORD, form.flags & FQ_WORD);
+        tui_dlg_set_check(d, ID_FI_CASE, form->flags & FQ_CASE);
+        tui_dlg_set_check(d, ID_FI_WORD, form->flags & FQ_WORD);
         return 0;
     }
     if (msg != TUI_DM_BUTTON || id != IDOK)
@@ -753,22 +753,31 @@ static int dialog(TuiDlg *d, int msg, int id, void *ctx)
 
 int desk_search(const char *dir, const char *text)
 {
-    static FindQuery q;
+    FindQuery *q;
     const char *topic;
     TuiDlg *d;
-    int id;
+    int id, rc;
 
+    form = (Form *)app_kept(KEPT_SEARCH, sizeof *form, tui_str(STR_FI_CANNOT));
+    if (form == NULL)
+        return GE_NOMEM;
+    q = (FindQuery *)mem_palloc(sizeof *q);
+    d = NULL;
     if (dir != NULL)
-        gus_strlcpy(form.dir, dir, sizeof form.dir);
-    if (text != NULL) {
-        gus_strlcpy(form.text, text, sizeof form.text);
-        form.name[0] = form.exts[0] = form.from[0] = form.to[0] = 0;
-        form.flags = 0;
-        make_query(&q);
-        return start(&q);
+        gus_strlcpy(form->dir, dir, sizeof form->dir);
+    if (q != NULL && text != NULL) {
+        gus_strlcpy(form->text, text, sizeof form->text);
+        form->name[0] = form->exts[0] = form->from[0] = form->to[0] = 0;
+        form->flags = 0;
+        make_query(q);
+        rc = start(q);
+        mem_pfree(q);
+        return rc;
     }
-    d = tui_dlg_create(DLG_SEARCH, dialog, &q);
+    if (q != NULL)
+        d = tui_dlg_create(DLG_SEARCH, dialog, q);
     if (d == NULL) {
+        mem_pfree(q);
         tui_error(tui_str(STR_FI_CANNOT), GE_NOMEM);
         return GE_NOMEM;
     }
@@ -776,5 +785,7 @@ int desk_search(const char *dir, const char *text)
     id = tui_dlg_run(d);
     tui_help_context(topic);
     tui_dlg_free(d);
-    return id == IDOK ? start(&q) : GE_CANCEL;
+    rc = id == IDOK ? start(q) : GE_CANCEL;
+    mem_pfree(q);
+    return rc;
 }

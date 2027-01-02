@@ -446,3 +446,23 @@ The specification says that a client with a batch in flight "composes further ed
 - Detached work on a grid or a record set is taken back, the work of the others is applied, and the own operations are applied again.
 
 The reasons are in [transform.md](../phase3/transform.md), section 3.1.
+
+## The memory budget on DOS (owner, 2027-01-01)
+
+This replaces the limit of 208,896 resident bytes:
+
+> GUS-Lite fits on 640 K with MS-DOS 5 or 6 loaded low, COMMAND.COM, a mouse driver, KEYB, a small disk cache and a packet driver loaded (106 KB together), leaving 160 KB for documents in Write with one document open.
+
+- **The check.** `make room-dos`, a part of `make smoke-dos`, opens an empty document in Write under emu2 and reads the free memory in About GUS. emu2 takes 2 KB for its DOS, so 104 KB more would be taken on the PC of the sentence: 160 + 104 = 264 KB must be free. The resident size is still printed by `make dos`, for information.
+- **The sizes of the utilities are from memory.** They are to be measured with `MEM /C` on a real PC. If the 106 KB change, the number in `tools/rig/smoke.py` changes with them.
+- **What was done** ([dosmem.md](../phase3/dosmem.md), candidates 1, 5 and 8, accepted by the owner): the near heap of the C runtime is given back at the start (27,216 bytes), static buffers of overlaid modules come from the heap while they are used (8,100), and the stack has 6 KB in place of 10 (4,096; the deepest measured is 3,792). The overlay area grew by 1 KB, so that the sessions stay within their limits of overlay loads.
+- **Result.** 281 KB are free where 243 were, 17 more than needed. On the PC of the sentence 177 KB are left for documents.
+- The network client is not in these numbers.
+
+## The journal stays as it is (owner, 2027-01-01)
+
+The journal written in place was built and passed every test and gate, and is not merged. Measured on the CMMC-68: a sync of one change 0.45 M cycles against 0.57 M; the longest sync 1.3 to 1.6 M against 1.0 M; the first sync of a new journal 1.0 M against 0.5 M; discarding 1.9 M against 1.1 to 1.2 M; four users typing unchanged within the error (95th percentile 844 against 853 ms at full speed, 126 against 122 ms at 5 characters a second). The longest key with the other three at rest was first reported as 98 ms against 53; that was mostly chance: with 12 start times each the old code gave 62 ms (41 to 94), the new 90 (54 to 141), and the old code with 512 unused bytes added in one function 104 (48 to 160), so the position of the code moves this figure as much as the change did. Why is not known (docs/TODO.md). The plan had assumed 1.04 M cycles for a sync of the journal; the port's kernel work had brought that to about 0.53 M already.
+
+- The owner agreed: the form of the journal does not change now. Two fixes found on the way go in: discarded work that could come back after a full disk, and a gate script that misread the screen.
+- The work is kept on the branch `parked/journal-in-place` (local, not on origin) (commits f8d4668, ed315a4), to be taken up if the server proves to be limited by syncs of its journals.
+- The effort for four users typing goes to the background work of Write, where the measurements point.
