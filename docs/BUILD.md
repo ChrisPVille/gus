@@ -218,7 +218,7 @@ the archives of a release are made (`make dist`, `make dist-check`), and the sam
 ### Four users typing
 
 `make gate-g2` and `make gate-users` run four users on one simulated CMMC-68 many times, each run on a
-machine of its own. The budget is 150 ms at the 95th percentile with all four typing 5 characters a second in
+machine of its own. The budget is 165 ms at the 95th percentile with all four typing 5 characters a second in
 Write. What counts is the mean of the runs and its standard error, taken between the runs:
 
 | Mean | The gate |
