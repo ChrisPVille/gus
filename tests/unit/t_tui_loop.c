@@ -939,16 +939,20 @@ static void count_bells(const u8 *bytes, u16 n)
     tt_sink(bytes, n);
 }
 
-/* What GUS has not never goes without a word (UX2-159): the bell at once, and a
- * message that what is typed behind it does not take away. */
+/* What GUS has not never goes without a word (UX2-159). It is there as its
+ * number, in one piece; the bell is at once, for the first of a row; the message
+ * is not taken away by what is typed behind it. */
 static void test_no_char(void)
 {
-    static const Step one[] = { { 0, "\316", 0 }, { 0, "\251", 0 } };
-    static const Step more[] = { { 0, "\316\251", 0 }, { 0, "a", 0 } };
-    static const Step pasted[] = { { 0, "a\316\251b\316\251", 0 }, { 0, "c", 0 } };
+    static const Step one[] = { { 0, "\305", 0 }, { 0, "\201", 0 } };
+    static const Step more[] = { { 0, "\305\201", 0 }, { 0, "a", 0 } };
+    static const Step next[] = { { 0, "\316\251", 0 }, { 0, "a", 0 } };
+    static const Step pasted[] = {
+        { 0, "a\304\205b\304\231c\304\205", 0 }, { 0, "c", 0 }
+    };
     static const Step list[] = { { 0, "\316\251b", 0 } };
     ScrCaps caps;
-    TuiWin *w;
+    Pane *p = &panes[0];
     int n;
 
     tt_set = CH_UTF8;
@@ -958,41 +962,106 @@ static void test_no_char(void)
     caps.rows = 24;
     caps.charset = CH_UTF8;
     scr_tty_redirect(count_bells, tk_source, &caps);
-    w = tk_pane(0, 0, 1, 40, 10, TW_DOC);
+    (void)tk_pane(0, 0, 1, 40, 10, TW_DOC);
+    p->takes = TUI_TAG_IN;
     tk_drain();
     bells = 0;
-    n = panes[0].chars;
     RUN(one);
     tk_drain();
     CHECK_EQ(bells, 1);
-    CHECK_EQ(panes[0].chars, n);
-    CHECK_STR(tk_row(23), " GUS has no character for U+03A9; it was not entered");
+    CHECK_STR(p->line, "{u+0141}");
+    CHECK_STR(tk_row(23), " L stroke is kept as {u+0141}: GUS cannot show it yet");
     for (n = 0; n < 60; n++)
         tui_status_tick();
-    CHECK(tk_shows(23, "U+03A9"));          /* until a key */
-    n = panes[0].chars;
+    CHECK(tk_shows(23, "L stroke"));        /* until a key */
+    /* The same once more: no bell, no message. */
     RUN(more);
     tk_drain();
-    CHECK_EQ(bells, 2);
-    CHECK_EQ(panes[0].chars, n + 1);
-    CHECK(tk_shows(23, "U+03A9"));
-    /* Pasted: one bell, one message, and its number in the text. */
-    n = panes[0].chars;
+    CHECK_EQ(bells, 1);
+    CHECK_STR(p->line, "{u+0141}{u+0141}a");
+    CHECK(!tk_shows(23, "kept"));
+    /* Another one: a message, and still no bell. */
+    RUN(next);
+    tk_drain();
+    CHECK_EQ(bells, 1);
+    CHECK(tk_shows(23, "U+03A9 is kept as {u+03a9}"));
+    /* Several at once are counted, each kind once. */
+    p->len = 0;
     RUN(pasted);
     tk_drain();
-    CHECK_EQ(bells, 3);
-    CHECK_EQ(panes[0].chars, n + 3 + 2 * 8);
+    CHECK_EQ(bells, 1);
+    CHECK(strncmp(p->line, "a{u+0105}b{u+0119}c{u+0105}c", 28) == 0);
     CHECK(tk_shows(23, "2 characters that GUS does not have"));
-    /* Not where there is no cursor: letters are commands there. */
-    n = panes[0].chars;
-    tui_win_cursor(w, 1, 1, 0);
-    tui_update();
+    /* Where no text is, it is not entered, and that rings each time. */
+    p->takes = TUI_TAG_NOT;
+    n = p->chars;
     RUN(list);
     tk_drain();
-    CHECK_EQ(panes[0].chars, n + 1);
-    CHECK(tk_shows(23, "it was not entered"));
+    CHECK_EQ(p->chars, n + 1);
+    CHECK_EQ(bells, 2);
+    CHECK(tk_shows(23, "U+03A9 was not entered"));
+    RUN(list);
+    tk_drain();
+    CHECK_EQ(bells, 3);
+    p->takes = TUI_TAG_FULL;
+    RUN(list);
+    tk_drain();
+    CHECK(tk_shows(23, "no room here for {u+03a9}"));
+    /* A window that has said why is not talked over. */
+    p->takes = TUI_TAG_TOLD;
+    tui_status_msg("Because");
+    tui_no_char(0x3A9);
+    tk_drain();
+    CHECK_EQ(bells, 5);
+    CHECK(tk_shows(23, "Because"));
     tk_close();
     tt_set = CH_AUTO;
+}
+
+/* Under a progress box it waits with the keys, and no part of it goes alone when
+ * there is no room. */
+static void test_no_char_ahead(void)
+{
+    ScrEvent ev;
+    int i;
+
+    CHECK(tk_open_mem(80, 25));
+    (void)tk_pane(0, 0, 1, 40, 10, TW_DOC);
+    tui_ahead_begin();
+    tui_ahead_put('a');
+    tui_no_char_ahead(0x141);
+    for (i = 0; "a{u+0141}"[i]; i++) {
+        CHECK(tui_ahead_next(&ev));
+        CHECK_EQ(ev.key, "a{u+0141}"[i]);
+    }
+    CHECK(!tui_ahead_next(&ev));
+    tui_ahead_begin();
+    for (i = 0; i < 60; i++)
+        tui_ahead_put('b');
+    tui_no_char_ahead(0x141);
+    for (i = 0; tui_ahead_next(&ev); i++)
+        CHECK_EQ(ev.key, 'b');
+    CHECK_EQ(i, 60);
+    tk_close();
+}
+
+/* A line that grows at its end: a search box of Cards, Plan, Notes. */
+static void test_tag_line(void)
+{
+    char s[12] = "ab";
+
+    strcpy(tui_tag, "{u+0141}");
+    CHECK(tui_tag_add(s, sizeof s));
+    CHECK_STR(s, "ab{u+0141}");
+    CHECK(!tui_tag_add(s, sizeof s));
+    CHECK_EQ(tui_tag_did, TUI_TAG_FULL);
+    CHECK_STR(s, "ab{u+0141}");
+    tui_tag_back(s);
+    CHECK_STR(s, "ab");
+    tui_tag_back(s);
+    tui_tag_back(s);
+    tui_tag_back(s);
+    CHECK_STR(s, "");
 }
 
 /* The note of a place gives way to a message, and comes again with it gone. */
@@ -1099,6 +1168,8 @@ int main(int argc, char **argv)
     GT_RUN(test_stay);
     GT_RUN(test_status_stays);
     GT_RUN(test_no_char);
+    GT_RUN(test_no_char_ahead);
+    GT_RUN(test_tag_line);
     GT_RUN(test_status_note);
     GT_RUN(test_status_narrow);
     tk_end();

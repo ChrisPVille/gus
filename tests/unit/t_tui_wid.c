@@ -390,6 +390,29 @@ static void at_13_1(void)
     cur_is(13, 1);
 }
 
+static void type_tag(void) { tui_no_char(0x141); }
+
+/* A character that GUS has not begins an entry and is one place in it. */
+static void test_grid_tag(void)
+{
+    static const Step s[] = {
+        { SK_ALT | 'r', NULL, NULL }, { SK_TAB, NULL, NULL },
+        { 0, NULL, type_tag }, { 'x', NULL, NULL }, { SK_LEFT, NULL, NULL },
+        { SK_LEFT, NULL, NULL }, { 'a', NULL, NULL }, { SK_RIGHT, NULL, NULL },
+        { 0, NULL, type_tag }, { SK_BKSP, NULL, NULL }, { 'b', NULL, NULL },
+        { SK_ENTER, NULL, NULL }, { SK_ESC, NULL, NULL }
+    };
+
+    CHECK(tk_open_mem(80, 25));
+    fill_cells();
+    make(&host);
+    SCRIPT(s);
+    (void)tui_dlg_run(dlg);
+    CHECK_STR(cells[0][0], "a{u+0141}bx");
+    tui_dlg_free(dlg);
+    tk_close();
+}
+
 static void test_grid(void)
 {
     static const Step s[] = {
@@ -753,6 +776,7 @@ int main(int argc, char **argv)
     GT_RUN(test_tabs);
     GT_RUN(test_tree);
     GT_RUN(test_grid);
+    GT_RUN(test_grid_tag);
     GT_RUN(test_grid_look);
     GT_RUN(test_grid_window);
     GT_RUN(test_golden);

@@ -577,7 +577,7 @@ dialog DLG_SETTINGS "Settings" 62 21
   combo  ID_SET_FLOW   50  5  8
   group  -              1  7 58 5 "Printing"
   label  -              3  8 16 "&Printer:"
-  edit   ID_SET_QUEUE  20  8 36 max=60
+  edit   ID_SET_QUEUE  20  8 36 max=60 file
   label  -              3  9 16 "Printer &driver:"
   combo  ID_SET_DRIVER 20  9 14
   label  -              3 10 16 "P&aper:"

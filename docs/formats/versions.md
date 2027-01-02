@@ -78,7 +78,11 @@ CSV, TSV, plain text and Markdown are written in the character set that the expo
 dialog or the setting `export.charset` names: `utf8` (the default), `1252`, `437`, `850`
 or `ascii`, without a byte order mark. What the set has not is written as a tag: `{e'}`,
 or `{u+20ac}` where no two signs stand for a character. vCard and iCalendar are always in UTF-8.
+A tag in the text, `{u+0141}`, is written as the character wherever the set has it: always in UTF-8,
+vCard, iCalendar, HTML, RTF and troff, and in TeX and PDF if it is a Latin letter. `{u+007b}` is a
+brace there (but not in a PDF), for a text that is to have such a tag as it stands.
 
 Reading such files, a sequence that is valid UTF-8 is that character, and any other byte
 is code page 1252; on DOS the code page of the system. A character that GUS has not becomes
-a tag like `{u+0159}`, and GUS says how many there were.
+a tag like `{u+0159}`, and GUS says how many there were. [characters.md](../characters.md) has the
+exact form of a tag.

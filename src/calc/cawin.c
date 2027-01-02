@@ -1740,6 +1740,11 @@ static int event(TuiWin *win, const TuiEvent *ev)
             ca_line_begin(w, CM_ENTER, key);
         ca_cursor(w);
         return 1;
+    case TUI_EV_TAG:
+        w->d->asked = 0;
+        tui_tag_did = ca_can_edit(w) ? ca_line_tag(w) : TUI_TAG_TOLD;
+        ca_cursor(w);
+        return 1;
     case TUI_EV_LINE:
         ca_ln(w, key);
     }

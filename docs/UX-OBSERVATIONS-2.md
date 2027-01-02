@@ -1676,6 +1676,7 @@ Also: UX2-013, UX2-015, UX2-019, UX2-010, UX2-129, UX2-161.
 **Terminal:** colour xterm 80x24, UTF-8  
 **Suggestion:** Ring the bell and say which character was dropped; longer term, at least keep the character in the file even when the screen cannot show it.  
 **Recommendation:** Already done · no work · The silent loss is fixed: 1dabc98 (t_tui_loop, test_no_char; t_scr_key, t_ioch). Since then a character that GUS does not have rings the bell and is named on the last line until a key is pressed, and in a pasted text it is kept as {u+0141}. More is a choice for the owner: see the options below.  
+**Done 2027-01-02:** a typed character that GUS does not have is kept as `{u+0141}`, one character for the cursor, Backspace, words and Find, and goes out as itself in UTF-8 exports and PDF; the last line names it ("L stroke is kept as {u+0141}: GUS cannot show it yet"); the plan for showing it is docs/characters.md (t_tui_loop, test_no_char; t_ed_edit, test_tag; t_ioch, test_tags_out).  
 - [ ] Accept  - [ ] Reject  - [ ] Already known  - [ ] Do now  - [ ] Later
 **Owner's note:**
 

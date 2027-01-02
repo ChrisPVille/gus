@@ -164,6 +164,31 @@ static void test_round_trip(void)
     round_trip("out.csv", "b2.grf");
 }
 
+/* What GUS has not comes in as its number and goes out as itself. */
+static void test_tags(void)
+{
+    static const char ics[] = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n"
+        "BEGIN:VEVENT\r\nUID:p@x\r\nDTSTART:20260115T080000Z\r\n"
+        "DTEND:20260115T090000Z\r\nSUMMARY:\xC5\x81\xC3\xB3""d\xC5\xBA {x}\\, \xF0\x9F\x98\x80\r\n"
+        "END:VEVENT\r\nEND:VCALENDAR\r\n";
+    ClImport res;
+    ClCal *c = open_cal("t1.grf");
+    OsFile f = os_open("t1.ics", OS_WR | OS_CREATE | OS_TRUNC);
+    char buf[300];
+    int n = gus_fmt(buf, sizeof buf, "%s", ics);
+
+    CHECK_EQ(os_write(f, buf, n), n);
+    os_close(f);
+    CHECK_EQ(import(c, "t1.ics", &res), GE_OK);
+    CHECK_STR(field(c, 1, CF_TITLE), "{u+0141}\363d{u+017a} {x}, {u+1f600}");
+    f = os_open("t2.ics", OS_WR | OS_CREATE | OS_TRUNC);
+    CHECK_EQ(cl_export_file(c, f, cl_format("ics")), GE_OK);
+    os_close(f);
+    CHECK(ca_has("t2.ics", "SUMMARY:\xC5\x81\xC3\xB3""d\xC5\xBA {x}\\, \xF0\x9F\x98\x80\r\n"));
+    c->drop = 1;
+    cl_cal_release(c);
+}
+
 /* Export right after opening, of a file that is not looked through yet. */
 static void test_large(void)
 {
@@ -435,6 +460,7 @@ int main(int argc, char **argv)
     zones = ca_zones();
     GT_RUN(test_ical_read);
     GT_RUN(test_round_trip);
+    GT_RUN(test_tags);
     GT_RUN(test_large);
     GT_RUN(test_stopped);
     GT_RUN(test_batch);

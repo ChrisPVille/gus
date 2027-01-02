@@ -66,10 +66,24 @@ static void put_ch(IoWr *w, int c)
         io_putc(w, (u8)c);
 }
 
+/* The character of a tag like {u+0141}; *s goes to its end. 0: there is none. */
+static int put_tag(IoWr *w, const char **s)
+{
+    u32 u;
+    const int n = ch_tag((const u8 *)*s, (u16)GUS_MIN(strlen(*s), CH_TAG), &u);
+
+    if (n > 0) {
+        *s += n - 1;
+        io_printf(w, "&#%lu;", (unsigned long)u);
+    }
+    return n;
+}
+
 static void put_text(IoWr *w, const char *s)
 {
     for (; *s; s++)
-        put_ch(w, *s);
+        if (*s != '{' || !put_tag(w, &s))
+            put_ch(w, *s);
 }
 
 /* A name of a file as part of an address. */
@@ -326,6 +340,8 @@ static void put_para(Pub *p, const TxStore *t, u32 at, u32 end,
                      const char *cell)
 {
     char *buf = (char *)mem_palloc(APP_LINK_MAX);
+    char tag[CH_TAG];
+    const char *s;
     u16 now = 0, attr, n;
     int c;
 
@@ -337,9 +353,11 @@ static void put_para(Pub *p, const TxStore *t, u32 at, u32 end,
     }
     for (; at < end; at++) {
         attr = tx_attr(t, at);
-        if (attr & (TXA_SUG_DEL | TXA_FIELD | TXA_RAW))
-            continue;
         c = tx_char(t, at);
+        if ((attr & (TXA_SUG_DEL | TXA_FIELD)) ||
+            ((attr & TXA_RAW) &&        /* but \c{u+0141} is the character */
+             (c != '{' || tx_tag_edge(t, at + 1, 1) == at + 1)))
+            continue;
         if (c == '\t' && cell != NULL) {
             set_marks(&p->w, &now, 0);
             io_printf(&p->w, "</%s><%s>", cell, cell);
@@ -350,6 +368,14 @@ static void put_para(Pub *p, const TxStore *t, u32 at, u32 end,
             put_link(p, buf, n);
             at += n - 1U;
             continue;
+        }
+        if (c == '{') {
+            tag[tx_read(t, at, (u8 *)tag, CH_TAG - 1)] = 0;
+            s = tag;
+            if (put_tag(&p->w, &s)) {
+                at += (u16)(s - tag);
+                continue;
+            }
         }
         put_ch(&p->w, c);
     }
@@ -590,8 +616,9 @@ int nt_publish_ask(Notes *n, const char *dir)
         gus_strlcpy(title, tui_str(STR_NT_PUBLISH), sizeof title);
         gus_strlcpy(label, tui_str(STR_NT_PUBLISH_DIR), sizeof label);
         (void)os_path_show(path);
-        if (rc != GE_OK || tui_prompt(title, label, path, sizeof path) != IDOK
-            || path[0] == 0)
+        if (rc != GE_OK || tui_prompt_file(title, label, path,
+                                             sizeof path) != IDOK ||
+            path[0] == 0)
             return GE_CANCEL;
     }
     /* What is waiting to be written has to be in the files. */

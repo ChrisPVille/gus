@@ -48,8 +48,8 @@ void scr_chars_fill(int set)
 }
 
 /* The set of a PC's screen and keyboard: what the user says, else the code page
- * of DOS. The pictures for the control codes of 437 hold three signs more. */
-void scr_chars_pc(void)
+ * of DOS. */
+static int pc_set(void)
 {
     const u16 cp = os_codepage();
     int set = CH_ASCII;
@@ -61,6 +61,19 @@ void scr_chars_pc(void)
     if (scr_charset != CH_AUTO && scr_charset != CH_LATIN1 &&
         scr_charset != CH_UTF8 && scr_charset < CH_DEC)
         set = scr_charset;
+    return set;
+}
+
+u16 scr_pc_other(u8 k)
+{
+    return ch_other(pc_set(), k);
+}
+
+/* The pictures for the control codes of 437 hold three signs more. */
+void scr_chars_pc(void)
+{
+    const int set = pc_set();
+
     scr_chars_fill(set);
     if (set != CH_ASCII) {
         scr_out[0x95 - 128] = 0x07;

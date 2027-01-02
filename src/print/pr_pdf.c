@@ -11,6 +11,8 @@
  */
 #include "pr_int.h"
 #include "guscore.h"
+#include "guschar.h"
+#include <string.h>
 
 #define OBJ_CATALOG 1
 #define OBJ_PAGES 2
@@ -200,8 +202,8 @@ static int put_strings(PrOut *o, int font, const u8 *t, u16 n)
     return err;
 }
 
-static int pdf_spread(PrOut *o, PrLen x, PrLen y, int font, PrLen size,
-                      const u8 *t, u16 n, PrLen each)
+static int draw(PrOut *o, PrLen x, PrLen y, int font, PrLen size, const u8 *t,
+                u16 n, PrLen each)
 {
     PdfState *s = (PdfState *)o->state;
     IoWr *w = s->to;
@@ -255,6 +257,22 @@ static int pdf_spread(PrOut *o, PrLen x, PrLen y, int font, PrLen size,
     buf[k++] = '\n';
     io_write(w, buf, k);
     return done(o);
+}
+
+static int pdf_spread(PrOut *o, PrLen x, PrLen y, int font, PrLen size,
+                      const u8 *t, u16 n, PrLen each)
+{
+    u8 *own;
+    int err;
+
+    /* Text that did not come through a paragraph may still have tags. */
+    if (memchr(t, '{', n) == NULL || (own = (u8 *)mem_palloc(n)) == NULL)
+        return draw(o, x, y, font, size, t, n, each);
+    memcpy(own, t, n);
+    pr_letters(o, own, n);
+    err = draw(o, x, y, font, size, own, n, each);
+    mem_pfree(own);
+    return err;
 }
 
 static int pdf_text(PrOut *o, PrLen x, PrLen y, int font, PrLen size,
@@ -406,6 +424,38 @@ static int put_kids(PrOut *o)
     return io_wr_err(o->w);
 }
 
+/* Names the letters for tags by their codes, as the fonts do: /Lslash. */
+static void put_differences(IoWr *w)
+{
+    /* By what ch_latin() gives; then those of Dcroat and Scedilla. */
+    static const char PR_CODE accent[] = "macron|breve|ogonek|acute|circumflex|"
+        "dotaccent|caron|slash|commaaccent|tilde|hungarumlaut|ring|commaaccent|"
+        "|dotlessi|croat|cedilla|";
+    u8 i, c, mark, printed;
+    u16 s;
+
+    IO_PUT_CODE(w, "<</BaseEncoding/WinAnsiEncoding/Differences[");
+    for (i = 1; i < 32; i++) {
+        c = ch_latin(pr_letter(i), &mark, &printed);
+        if (c == 0)
+            continue;
+        io_putc(w, ' ');            /* or the number is a part of the name */
+        io_put_u32(w, i);
+        io_putc(w, '/');
+        if (mark != CH_A_DOTLESS)
+            io_putc(w, c);
+        if (mark == CH_A_STROKE && (c == 'D' || c == 'd'))
+            mark = CH_A_DOTLESS + 1;
+        if (mark == CH_A_CEDILLA && (c == 'S' || c == 's'))
+            mark = CH_A_DOTLESS + 2;
+        for (s = 0; mark > 1; s++)
+            mark = (u8)(mark - (accent[s] == '|'));
+        for (; accent[s] != '|'; s++)
+            io_putc(w, accent[s]);
+    }
+    IO_PUT_CODE(w, "]>>");
+}
+
 static int put_fonts(PrOut *o)
 {
     const PdfState *s = (const PdfState *)o->state;
@@ -425,9 +475,13 @@ static int put_fonts(PrOut *o)
         err = pr_pdf_obj(o, (u16)(OBJ_FONT + i));
         if (err != GE_OK)
             return err;
-        io_printf(w, "<</Type/Font/Subtype/Type1/BaseFont/%s%s>>\nendobj\n",
-                  pr_fonts[i].name,
-                  i == PR_SYMBOL ? "" : "/Encoding/WinAnsiEncoding");
+        io_printf(w, "<</Type/Font/Subtype/Type1/BaseFont/%s%s",
+                  pr_fonts[i].name, i == PR_SYMBOL ? "" : "/Encoding");
+        if (i != PR_SYMBOL && pr_letter(1) != 0)
+            put_differences(w);
+        else if (i != PR_SYMBOL)
+            IO_PUT_CODE(w, "/WinAnsiEncoding");
+        IO_PUT_CODE(w, ">>\nendobj\n");
     }
     return io_wr_err(w);
 }

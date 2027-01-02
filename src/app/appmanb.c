@@ -238,7 +238,7 @@ int app_man_command(u16 cmd, const TuiArg *arg)
         gus_strlcpy(path, arg->str != NULL ? arg->str : "gus.pdf",
                     sizeof path);
         if (arg->str == NULL &&
-            tui_prompt(tui_cmd_title(CMD_HELP_EXPORT), tui_str(STR_MN_ASK),
+            tui_prompt_file(tui_cmd_title(CMD_HELP_EXPORT), tui_str(STR_MN_ASK),
                        path, sizeof path) != IDOK)
             return GE_CANCEL;
         r = os_path_abs(path, sizeof path, path);

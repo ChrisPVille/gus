@@ -239,7 +239,7 @@ static u16 scan_word(const u16 *w, const u8 *s, u16 max, u16 *len)
         if (c <= ' ') {
             if (c == ' ' || c == '\t')
                 break;
-            c = ' ';
+            c = (u16)(pr_low[c & 31] + 32);
         } else if (c > 126) {
             c = (u16)(PR_COL(c) + 32);
         }
@@ -274,6 +274,8 @@ static int is_high_letter(u8 c)
 {
     if (c >= 0xC0)
         return c != 0xD7 && c != 0xF7;
+    if (c < 32)                 /* of pr_letters() */
+        return pr_low[c] != 0;
     return c == 0x8A || c == 0x8C || c == 0x8E || c == 0x9A || c == 0x9C ||
         c == 0x9E || c == 0x9F;
 }
@@ -1107,6 +1109,10 @@ int pr_para_pull(PrJob *j)
     if (err != GE_OK)
         return err == GE_BUSY ? GE_OK : err;
     j->pulling = 0;
+    if (j->out.drv == &pr_drv_pdf) {
+        pr_letters(&j->out, (u8 *)mem_lock(j->text), j->text_len);
+        mem_unlock(j->text);
+    }
     forget_styles(j);
     j->base = baseline(j, p->font, p->size, p->leading);
     if (p->kind == PR_PARA_ROW) {

@@ -432,7 +432,7 @@ static int make_archive(Pack *k)
     r = dk_pane_dir(k->pane, dir, sizeof dir);
     if (r != GE_OK || (k->ntag == 0 && (e.flags & DKF_UP)))
         return 0;
-    if (tui_prompt(tui_str(STR_PK_ARCHIVE), tui_str(STR_PK_NAME), name,
+    if (tui_prompt_file(tui_str(STR_PK_ARCHIVE), tui_str(STR_PK_NAME), name,
                    sizeof name) != IDOK || name[0] == 0)
         return 0;
     r = dk_resolve(k->from, sizeof k->from, dir, name);

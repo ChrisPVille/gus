@@ -1,4 +1,5 @@
 /* gusspell.c -- opening, checking words, the personal dictionary file. */
+#include "guschar.h"
 #include "sp_int.h"
 #include "guscore.h"
 #include "gusio.h"
@@ -122,6 +123,22 @@ static int is_inside(const u8 *text, u16 i)
                      (text[i - 1] == '\'' && i > 1 && in_run(text[i - 2])));
 }
 
+/* Is text[s..e) part of a tag like {u+0141}, or does one stand beside it? That
+ * is a letter which the dictionary does not know. */
+static int has_tag(const u8 *text, u16 n, u16 s, u16 e)
+{
+    u16 to;
+
+    if (e + 3 <= n && memcmp(text + e, "{u+", 3) == 0)
+        return 1;
+    if (s == 0)
+        return 0;
+    if (text[s - 1] == '}')
+        return ch_tag_in(text, n, (u16)(s - 1), &to) != s - 1;
+    return (text[s - 1] == '{' || text[s - 1] == '+') &&
+           ch_tag_in(text, n, s, &to) != s;
+}
+
 int sp_next_word(const u8 *text, u16 n, u16 from, u16 *start, u16 *len)
 {
     u16 s, e = from;
@@ -141,7 +158,8 @@ int sp_next_word(const u8 *text, u16 n, u16 from, u16 *start, u16 *len)
             else if (text[e] != '\'' || e + 1 >= n || !in_run(text[e + 1]))
                 break;
         }
-        if (!skip && !is_address(text, n, s, e)) {
+        if (!skip && !has_tag(text, n, s, e) &&
+            !is_address(text, n, s, e)) {
             *start = s;
             *len = (u16)(e - s);
             return 1;

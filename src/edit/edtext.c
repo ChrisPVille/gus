@@ -213,6 +213,7 @@ static int delete_char(EdView *v, u32 pos, u8 kind)
     int on = burst_on(v, kind) && v->burst_n < BURST_DELETE, rc;
     const u8 was = ed_tall(v, tx_para_attr(v->t, v->cur));
     u32 para, from = 0, to = 0;
+    u8 ch;
 
     if (was)
         (void)ed_cell(v, v->cur, &from, &to);
@@ -240,15 +241,25 @@ static int delete_char(EdView *v, u32 pos, u8 kind)
             v->cur = v->anchor = pos;
             v->cy = -1;
             rc = GE_OK;
-        } else {
-            pos -= kind == BU_BACK;
-            rc = ed_sug_remove(v, pos, pos + 1, kind == BU_BACK);
+            burst_note(v, kind, on);
+            return ed_finish(v, rc);
         }
-    } else if (tx_char(v->t, pos) == '\n')
-        rc = ed_remove_range(v, pos, pos + 1);
+        pos -= kind == BU_BACK;
+    }
+    /* A tag like {u+0141} goes as the one character that it is. */
+    ch = tx_char(v->t, pos);
+    to = pos + 1;
+    if (ch == '{')
+        to = tx_tag_edge(v->t, to, 1);
+    if (ch == '}')
+        pos = tx_tag_edge(v->t, pos, 0);
+    if (v->suggest)
+        rc = ed_sug_remove(v, pos, to, kind == BU_BACK);
+    else if (ch == '\n')
+        rc = ed_remove_range(v, pos, to);
     else
-        rc = ed_apply(v, delete_op(v, pos, 1, new_first(v->t, pos, pos + 1)),
-                   pos);
+        rc = ed_apply(v, delete_op(v, pos, to - pos, new_first(v->t, pos, to)),
+                      pos);
     burst_note(v, kind, on);
     return ed_finish(v, rc);
 }
@@ -372,7 +383,8 @@ int ed_type(EdView *v, u8 ch)
         rc = n > 0 ? ed_apply(v, n, v->cur + 1) : GE_CANCEL;
     } else if (rc == GE_OK) {
         if (over) {             /* the character here goes */
-            n = tx_op_delete(ed_op, ED_OP_BUF, v->cur, 1);
+            n = tx_op_delete(ed_op, ED_OP_BUF, v->cur,
+                             tx_tag_edge(v->t, v->cur + 1, 1) - v->cur);
             n = tx_op_add_insert(ed_op, n, ED_OP_BUF, &ch, 1, attr);
         } else {
             n = tx_op_insert(ed_op, ED_OP_BUF, v->cur, &ch, 1, attr);
@@ -610,13 +622,16 @@ static int put_within(EdView *v, u32 from, u32 to, const u8 *text, u16 n)
     u16 behind = 1, attr;
     int rc = GE_OK;
 
-    while (to - from > 1 && n > 0 && tx_char(v->t, from) == *text) {
+    /* No part of a tag like {u+0141}: somebody else may be changing it too. */
+    while (to - from > 1 && n > 0 && *text != '{' &&
+           tx_char(v->t, from) == *text) {
         from++;
         text++;
         n--;
         behind = 0;             /* there is text of it in front */
     }
-    while (to - from > 1 && n > 0 && tx_char(v->t, to - 1) == text[n - 1]) {
+    while (to - from > 1 && n > 0 && text[n - 1] != '}' &&
+           tx_char(v->t, to - 1) == text[n - 1]) {
         to--;
         n--;
     }
@@ -676,6 +691,40 @@ int ed_replace_selection(EdView *v, const u8 *text, u16 n, u16 attr)
         n = (u16)(n - k);
     }
     return ed_ins_end(&in);
+}
+
+int ed_type_tag(EdView *v, const char *tag)
+{
+    const u16 n = (u16)strlen(tag);
+    const int on = burst_on(v, BU_TYPE);
+    u32 from, to;
+    u16 attr;
+    EdIns in;
+    int rc, over;
+
+    if (!ed_can_edit(v))
+        return GE_PERM;
+    attr = ed_typing_attr(v);
+    over = v->overtype && !ed_get_selection(v, &from, &to) &&
+           !(ed_cell(v, v->cur, &from, &to) ? v->cur >= to
+             : tx_char(v->t, v->cur) == '\n');
+    step_begin(v, on);
+    rc = ed_get_selection(v, &from, &to) ? ed_remove_range(v, from, to) : GE_OK;
+    if (rc != GE_OK)
+        return ed_finish(v, rc);
+    ed_ins_begin(&in, v);
+    if (in.rc == GE_OK && over)
+        in.rc = v->suggest ? ed_sug_over(v)
+            : ed_remove_range(v, v->cur, tx_tag_edge(v->t, v->cur + 1, 1));
+    ed_ins_add(&in, (const u8 *)tag, n, attr);      /* one insertion: whole */
+    rc = ed_ins_end(&in);
+    if (rc == GE_OK) {
+        v->tattr = attr;
+        v->tattr_ok = 1;
+        burst_note(v, BU_TYPE, on);
+        v->blank = 0;
+    }
+    return rc;
 }
 
 /* ================= attributes ================= */

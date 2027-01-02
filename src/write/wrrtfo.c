@@ -1,6 +1,7 @@
 /* wrrtfo.c -- writing RTF (WR-32): plain RTF 1.5, which every word processor
  * reads. Formats are said twice, by the style and directly, as programs
  * expect it; wrrtf.c reads the result back as the document it was. */
+#include "guschar.h"
 #include "wr_int.h"
 #include <string.h>
 
@@ -30,12 +31,33 @@ static void twips(Out *o, const char *name, PrLen v)
     word(o, name, (i32)((v + (v < 0 ? -25 : 25)) / 50));
 }
 
+/* A tag like {u+0141} goes out as the character: its length, or 0. */
+static u16 put_tag(Out *o, const u8 *s, u16 n)
+{
+    u32 u;
+
+    n = (u16)ch_tag(s, n, &u);
+    if (n == 0)
+        return 0;
+    if (u >= 0x10000UL) {       /* in two halves, as numbers of 16 bits */
+        u -= 0x10000UL;
+        io_printf(o->w, "\\u%ld?", (long)(u >> 10) + 0xD800L - 0x10000L);
+        u = 0xDC00UL + (u & 0x3FF);
+    }
+    io_printf(o->w, "\\u%ld?", u < 0x8000UL ? (long)u : (long)u - 0x10000L);
+    return n;
+}
+
 static void text(Out *o, const u8 *s, u16 n)
 {
     char hex[6];
+    u16 k;
 
     for (; n > 0; n--, s++) {
-        if (*s == '\\' || *s == '{' || *s == '}') {
+        if (*s == '{' && (k = put_tag(o, s, n)) > 0) {
+            s += k - 1;
+            n = (u16)(n - k + 1);
+        } else if (*s == '\\' || *s == '{' || *s == '}') {
             io_putc(o->w, '\\');
             io_putc(o->w, *s);
         } else if (*s == '\t') {
@@ -154,9 +176,14 @@ static void field(Out *o, const char *inst, const char *shown)
 /* One part of a header, with the & fields of gusprint.h. */
 static void head_part(Out *o, const char *s)
 {
+    int k;
+    u32 u;
+
     for (; *s; s++) {
         if (*s != '&' || s[1] == 0) {
-            text(o, (const u8 *)s, 1);
+            k = ch_tag((const u8 *)s, (u16)strlen(s), &u);
+            text(o, (const u8 *)s, (u16)GUS_MAX(k, 1));
+            s += GUS_MAX(k, 1) - 1;
             continue;
         }
         switch (*++s) {
@@ -285,12 +312,12 @@ static void runs(Out *o, u32 from, u32 to)
         { TXA_SUB, "\\sub" }, { TXA_MONO, "\\f2" }
     };
     u8 buf[128];
-    u16 n, attr, i;
+    u16 skip, n, attr, i;
     int note = 0;
 
     while (from < to) {
-        n = tx_run(o->t, from, buf, (u16)GUS_MIN(to - from, sizeof buf),
-                   &attr);
+        n = wr_run(o->t, from, buf, (u16)GUS_MIN(to - from, sizeof buf),
+                   &attr, &skip);
         if (n == 0)
             break;
         if (attr & TXA_FIELD)   /* whole, however long */
@@ -312,7 +339,7 @@ static void runs(Out *o, u32 from, u32 to)
         if (attr & TXA_FIELD)
             put_field(o, from, n);
         else
-            text(o, buf, n);
+            text(o, buf + skip, (u16)(n - skip));
         io_putc(o->w, '}');
         from += n;
     }

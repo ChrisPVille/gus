@@ -234,7 +234,7 @@ static int ask_dest(Copy *c, DkPane *from, const DkPane *to, const char *name)
     if (dk_pane_dir(to, c->dest, sizeof c->dest) != GE_OK)
         c->dest[0] = 0;
     (void)os_path_show(c->dest);
-    if (tui_prompt(tui_str(c->title), label, c->dest, sizeof c->dest) !=
+    if (tui_prompt_file(tui_str(c->title), label, c->dest, sizeof c->dest) !=
         IDOK || c->dest[0] == 0)
         return 0;
     gus_strlcpy(c->to, c->dest, sizeof c->to);
@@ -850,7 +850,7 @@ int dk_op_rename(DkPane *p, char *name, u16 size)
     }
     gus_strlcpy(name, e.name, size);
     gus_fmt(label, sizeof label, tui_str(STR_RENAME_LABEL), e.name);
-    if (tui_prompt(tui_str(STR_RENAME_TITLE), label, name, size) != IDOK ||
+    if (tui_prompt_file(tui_str(STR_RENAME_TITLE), label, name, size) != IDOK ||
         strcmp(name, e.name) == 0)
         return 0;
     gus_strlcpy(to, from, sizeof to);
@@ -879,8 +879,8 @@ int dk_op_mkdir(DkPane *p, char *name, u16 size)
     int r;
 
     name[0] = 0;
-    if (tui_prompt(tui_str(STR_MKDIR_TITLE), tui_str(STR_MKDIR_LABEL), name,
-                   size) != IDOK || name[0] == 0)
+    if (tui_prompt_file(tui_str(STR_MKDIR_TITLE), tui_str(STR_MKDIR_LABEL),
+                        name, size) != IDOK || name[0] == 0)
         return 0;
     r = is_name(name) ? dk_pane_dir(p, path, sizeof path) : GE_RANGE;
     if (r == GE_OK)

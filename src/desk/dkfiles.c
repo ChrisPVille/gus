@@ -528,8 +528,8 @@ static void go_to(Files *f, const char *typed)
     if (typed == NULL) {
         gus_strlcpy(buf, dir, sizeof buf);
         (void)os_path_show(buf);
-        if (tui_prompt(tui_str(STR_GOTO_TITLE), tui_str(STR_GOTO_LABEL), buf,
-                       sizeof buf) != IDOK || buf[0] == 0)
+        if (tui_prompt_file(tui_str(STR_GOTO_TITLE), tui_str(STR_GOTO_LABEL),
+                            buf, sizeof buf) != IDOK || buf[0] == 0)
             return;
         typed = buf;
     }

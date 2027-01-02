@@ -212,7 +212,7 @@ static int find_key(CdWin *w, u16 key)
             find_mode(w, 0);
             return 1;
         }
-        w->find[n - 1] = 0;
+        tui_tag_back(w->find);
     } else if (key >= ' ' && key < 256 && n < sizeof w->find - 1) {
         w->find[n] = (char)key;
         w->find[n + 1] = 0;
@@ -900,6 +900,10 @@ static int event(TuiWin *win, const TuiEvent *ev)
         if (w->finding)
             return find_key(w, ev->key);
         break;
+    case TUI_EV_TAG:
+        if (w->finding && tui_tag_add(w->find, sizeof w->find))
+            apply_filter(w);
+        return 1;
     case TUI_EV_LINE:
         cd_ln(w, ev->key);
         return 0;

@@ -52,16 +52,20 @@ static int goal(EdView *v)
     return v->goal;
 }
 
+/* The place in row y that is below or above the cursor: not inside a tag. */
+static u32 place_at(EdView *v, int y, int dir)
+{
+    return tx_tag_edge(v->t, ed_pos_at(v, y, v->goal), dir > 0);
+}
+
 /* Moves to row y, or the next one in direction dir that has text. */
 static void to_row(EdView *v, int y, int dir, int extend)
 {
-    int x = v->goal;
-
     while (y >= 0 && y < v->h && (v->row[y].flags & (ER_BREAK | ER_NONE)))
         y += v->row[y].flags & ER_NONE ? -1 : dir;
     if (y < 0 || y >= v->h)
         return;
-    ed_move(v, ed_pos_at(v, y, x), extend);
+    ed_move(v, place_at(v, y, dir), extend);
 }
 
 static void by_line(EdView *v, int dir, int extend)
@@ -80,7 +84,7 @@ static void by_line(EdView *v, int dir, int extend)
         if (v->row[y].flags & ER_NONE)
             return;
         if (!(v->row[y].flags & ER_BREAK)) {
-            pos = ed_pos_at(v, y, v->goal);
+            pos = place_at(v, y, dir);
             /* Several lines may be one place: of an object, beside a cell with
              * less text than its neighbour. */
             if (pos != v->cur || !(v->row[y].flags & ER_TALL))

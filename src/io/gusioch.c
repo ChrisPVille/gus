@@ -271,6 +271,70 @@ void io_wr_export(IoWr *w)
 
     if (w->f >= 0)
         io_wr_chars(w, sets[io_text_no]);
+    /* ASCII and 1252 have nothing that GUS has not. */
+    if (w->chars > CH_ASCII)
+        w->chars |= IO_CH_TAGS;
+}
+
+int io_wr_part(IoWr *w)
+{
+    u8 tail[IO_TAG];
+    u16 n = 0, k;
+    int rc;
+
+    for (k = 1; k < IO_TAG && k <= w->len; k++)
+        if (w->buf[w->len - k] == '{') {
+            n = (u16)(k + 2);               /* with a "\c" in front of it */
+            n = GUS_MIN(n, w->len);
+            break;
+        }
+    if (n >= w->cap)
+        n = 0;
+    w->len = (u16)(w->len - n);
+    memcpy(tail, w->buf + w->len, n);
+    rc = io_flush(w);
+    if (rc == GE_OK) {
+        memcpy(w->buf, tail, n);
+        w->len = n;
+    }
+    return rc;
+}
+
+/* A brace has been written. If it ends a tag, the character takes its place;
+ * also that of the mark \c{u+0159}, which a document has from elsewhere. */
+static void take_tag(IoWr *w, int set)
+{
+    u16 k, n;
+    u32 u;
+    u8 *p, c;
+
+    for (k = 8; k <= 10 && k <= w->len; k++) {
+        p = w->buf + w->len - k;
+        if (*p != '{')
+            continue;
+        if (ch_tag(p, k, &u) != (int)k || w->total - k + 1 == w->brace)
+            return;
+        if (set != CH_UTF8 && u != '{') {
+            c = ch_other_code(set, u);
+            if (c == 0)
+                return;
+            u = c;
+        }
+        if (k + 2 <= w->len && p[-2] == '\\' && p[-1] == 'c') {
+            k = (u16)(k + 2);
+            p -= 2;
+        }
+        n = 1;
+        if (set == CH_UTF8)
+            n = (u16)ch_put_code(p, u);
+        else
+            *p = (u8)u;
+        w->len = (u16)(w->len - k + n);
+        w->total -= k - n;
+        if (u == '{')
+            w->brace = w->total;
+        return;
+    }
 }
 
 void io_wr_chars(IoWr *w, int set)
@@ -305,18 +369,23 @@ static void put_high(IoWr *w, int set, u8 c)
 
 void io_wr_text(IoWr *w, const u8 *s, u16 n)
 {
-    const u8 *const end = s + n, *q;
-    const u8 set = w->chars;
+    const u8 *const end = s + n, *q, *b;
+    const u8 was = w->chars, set = was & (IO_CH_TAGS - 1);
 
     while (s < end) {
         q = io_high(s, end);
-        w->chars = 0;
+        if ((was & IO_CH_TAGS) &&
+            (b = (const u8 *)memchr(s, '}', (u16)(q - s))) != NULL)
+            q = b + 1;
+        w->chars = was & IO_CH_TAGS;    /* with this alone bytes pass */
         io_write(w, s, (u16)(q - s));
+        if (q > s && q[-1] == '}' && (was & IO_CH_TAGS))
+            take_tag(w, set);
         for (; q < end && (*q & 0x80); q++)
             put_high(w, set, *q);
         s = q;
     }
-    w->chars = set;
+    w->chars = was;
 }
 
 u16 io_from_file(u8 *p, u16 n, u8 *cut)

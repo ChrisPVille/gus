@@ -11,7 +11,7 @@ string STR_X_WRITTEN "Exported %s"
 # The options on the right show only for the types that they belong to.
 dialog DLG_EXPORT "" 72 21
   label  -             2  1 11 "File &name:"
-  edit   ID_FILE_NAME 14  1 54 max=199
+  edit   ID_FILE_NAME 14  1 54 max=199 file
   label  -             2  4  6 "&Type:"
   list   ID_X_TYPE     2  5 36 7
   text   -            10  4 28 1 "(Up and Down choose it)"

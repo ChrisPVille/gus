@@ -470,9 +470,9 @@ dialog DLG_CL_PRINT "Print Calendar" 56 16
   label  -              28  6 10 "&How many:"
   edit   ID_CL_P_COUNT  39  6 6 max=2 num
   label  -               2  8 10 "P&rinter:"
-  edit   ID_CL_P_PRINTER 13 8 39 max=60
+  edit   ID_CL_P_PRINTER 13 8 39 max=60 file
   label  -               2 10 10 "Or &file:"
-  edit   ID_CL_P_FILE   13 10 39 max=80
+  edit   ID_CL_P_FILE   13 10 39 max=80 file
   text   -               2 11 50 1 "For a PDF file use File > Export"
   button IDOK           15 12 10 "OK" default
   button IDCANCEL       31 12 10 "Cancel"

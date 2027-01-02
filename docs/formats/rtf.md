@@ -27,5 +27,5 @@ Left out: pictures, objects, colours, sizes and names of fonts, indents, hidden 
 ## Writing
 
 `\ansi\ansicpg1252`, three fonts, the styles of the style sheet in use as RTF styles, page
-setup, header and footer, footnotes and tables. Fields are RTF fields. Of suggestions
+setup, header and footer, footnotes and tables. Fields are RTF fields. A tag such as `{u+0141}` is written as `\u321?`. Of suggestions
 the view chosen for the export is written. A chart is a line with its title.

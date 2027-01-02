@@ -24,12 +24,13 @@
 #define PR_BULLET 0x95
 
 /* ---- fonts ---- */
-#define PR_NWIDTHS 118          /* codes 32..126, then the other widths that
-                                 * characters from 128 on have */
+#define PR_NWIDTHS 119          /* codes 32..126, then the other widths that
+                                 * characters from 128 on have, and 0 */
 extern const u8 pr_high[128];   /* the entries of those: pr_metrics.c */
+extern u8 pr_low[32];           /* those of pr_letters(); 0: no character */
 /* The entry of a character in what pr_widths() gives. */
 #define PR_COL(c) ((u8)((c) - 32) < 95 ? (u8)((c) - 32) \
-                   : (c) >= 128 ? pr_high[(c) - 128] : 0)
+                   : (c) >= 128 ? pr_high[(c) - 128] : pr_low[(c) & 31])
 
 typedef struct PrFont {
     const char *name;
@@ -103,6 +104,16 @@ u8 pr_char_in(int set, u8 c);
 void pr_put_char(IoWr *w, int set, u8 c);       /* PR_CS_UTF8, too */
 u8 pr_text_set(void);           /* PR_CS_* of the plain text driver */
 u8 pr_char_pdfdoc(u8 c);        /* in titles and the outline of a PDF file */
+
+/* ---- letters for tags (pr_out.c) ----
+ * A tag like {u+0141} in a text for a PDF file, if the fonts there have the letter:
+ * the first of its bytes becomes a free code from 1 to 31, the others PR_SKIP, which
+ * has no width and is not written. So all places in the text stay what they were.
+ * There are 25 codes, for one job at a time; what finds none stays a tag. */
+#define PR_SKIP 8
+void pr_letters(const PrOut *o, u8 *s, u16 n);
+u16 pr_letter(u8 c);            /* the Unicode number for such a code, or 0 */
+void pr_letters_end(const PrOut *o);
 
 /* ---- kerning (pr_kern.c) ---- */
 /* What the pairs in a string add to its width, in 1/1000 of the size; n at

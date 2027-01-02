@@ -354,15 +354,20 @@ typedef struct Page {
     const char *chars;
     const char *codes;
     u8 none;                    /* a key with this code is no character of GUS */
+    const char *number;         /* what is said of it */
 } Page;
 static const Page pages[] = {
     { "437", "\351\374\361\311\344\247\266\225\310\200\243\260\337",
-      "\202\201\244\220\204\025\024\007EE\234\370\341", 0xE9 },
+      "\202\201\244\220\204\025\024\007EE\234\370\341", 0xE9,
+      "U+0398 was not entered" },
     { "850", "\351\374\361\311\344\247\266\225\310\200\243\260\337",
-      "\202\201\244\220\204\365\364\007\324E\234\370\341", 0xD5 },
+      "\202\201\244\220\204\365\364\007\324E\234\370\341", 0xD5,
+      "i without a dot was not entered" },
     { "858", "\351\374\361\311\344\247\266\225\310\200\243\260\337",
-      "\202\201\244\220\204\365\364\007\324\325\234\370\341", 0xCD },
-    { "ascii", "\351\374\361\225", "eun*", 0x82 }
+      "\202\201\244\220\204\365\364\007\324\325\234\370\341", 0xCD,
+      "U+2550 was not entered" },
+    { "ascii", "\351\374\361\225", "eun*", 0x82,
+      "GUS does not have this character; it was not entered" }
 };
 
 static void test_pages(void)
@@ -404,7 +409,8 @@ static void test_pages(void)
         (void)tui_settled();    /* the pause */
         drain();
         CHECK_EQ(panes[0].last, 0);
-        CHECK(tk_shows(24, "GUS does not have this character; it was not entered"));
+        /* Its number is known, but for a code page that GUS has no table of. */
+        CHECK(tk_shows(24, p->number));
         tui_win_close(w);
         stop();
     }

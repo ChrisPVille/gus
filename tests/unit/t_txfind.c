@@ -515,6 +515,22 @@ static void test_bytes(void)
     CHECK_STR(in_bytes("(", 0, "a"), "error -6");
 }
 
+/* A tag such as {u+0141} is one character, and a letter of its word. */
+static void test_tags(void)
+{
+    is("10 {u+0141}01", "0", 0, "1+1 11+1");
+    is("10 {u+0141}01", "1", 0, "0+1 12+1");
+    is("{u+0141}{u+0141}", "{u+0141}", 0, "0+8 8+8");
+    is("{u+0141}", "{u+01", 0, "");
+    is("{u+0141}", "u+0141", TXF_BACK, "");
+    is("lu lu{u+0142} {u+0142}lu", "lu", TXF_WORD, "0+2");
+    re("aa{u+0141}{u+0141}b", "{u+0141}+", "2+16");
+    re("x{u+0141}y xy", "x{u+0141}?y", "0+10 11+2");
+    re("x{u+0141}y", "x.*y", "0+10");
+    re("{u+0141}", "[0-9]", "");
+    re("{U+0141}", "[0-9]", "3+1 4+1 5+1 6+1");
+}
+
 int main(int argc, char **argv)
 {
     u32 used;
@@ -523,6 +539,7 @@ int main(int argc, char **argv)
     CHECK_EQ(mem_init(160000UL, 60000UL, 0), GE_OK);
     used = mem_used();
     GT_RUN(test_plain);
+    GT_RUN(test_tags);
     GT_RUN(test_back);
     GT_RUN(test_from);
     GT_RUN(test_regex);

@@ -165,6 +165,8 @@ static void look(void)
     CHECK(strstr(row, "Close") != NULL);
 }
 
+static void type_tag(void) { tui_no_char(0x141); }
+
 static void test_memo(void)
 {
     static const Step keep[] = {
@@ -186,6 +188,18 @@ static void test_memo(void)
     CHECK_EQ(rec_memo_edit("Notes", text, sizeof text), IDCANCEL);
     CHECK_EQ(tk_left, 0);
     CHECK_STR(text, "one!\n+\n\ntwo");
+    {
+        static const Step tag[] = {
+            { 0, NULL, type_tag }, { 0, NULL, type_tag }, KEY(SK_BKSP),
+            KEY(SK_CTRL | 'S')
+        };
+        char some[40] = "ab";
+
+        SCRIPT(tag);
+        CHECK_EQ(rec_memo_edit("Notes", some, sizeof some), IDOK);
+        CHECK_EQ(tk_left, 0);
+        CHECK(strcmp(some, "{u+0141}ab") == 0 || strcmp(some, "ab{u+0141}") == 0);
+    }
     /* Opened from a dialog it has its own keys on the last line: Enter is not OK. */
     {
         static const Step see[] = { { 0, NULL, look }, KEY(SK_CTRL | 'S') };

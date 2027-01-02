@@ -50,4 +50,37 @@ int ch_pair(u8 c, char *two);
 /* The character that two signs make, in either order; 0 if none. */
 u8 ch_compose(u8 a, u8 b);
 
+/* ---- characters that GUS has not ----
+ * One stands in a text as its TAG, {u+0141}: its number in Unicode, 4 digits or
+ * as many as it needs, the letters small. {u+007b} is a brace, for a text that
+ * is to have such a tag as it is written. Everything else in braces, {U+0141}
+ * too, is text. docs/characters.md has the rules. */
+#define CH_TAG 11               /* "{u+10ffff}" with the NUL */
+/* If a tag begins at s, which has n characters: its length, with the number in
+ * *u; else 0. */
+int ch_tag(const u8 *s, u16 n, u32 *u);
+/* If the place `at` lies inside a tag of s[0..n): where that begins, and in *to
+ * where it ends; else both are `at`. */
+u16 ch_tag_in(const u8 *s, u16 n, u16 at, u16 *to);
+/* 1 if a or b, places in s[0..n), lies inside a tag: a piece of one is no text. */
+int ch_tag_cut(const u8 *s, u16 n, u16 a, u16 b);
+/* Writes any character at o as UTF-8: 1 to 4 bytes. */
+int ch_put_code(u8 *o, u32 u);
+/* A letter of Central Europe or Turkey: the letter it is made of, or 0. *mark is
+ * what is on it; *printed: the fonts of PostScript and PDF have it. */
+#define CH_A_STROKE 8
+#define CH_A_CEDILLA 9
+#define CH_A_DOTLESS 15
+u8 ch_latin(u32 u, u8 *mark, u8 *printed);
+/* For a name of a file made from a title: if *s stands at a tag, its letter without
+ * what is on it, or 0, and *s at the end of it ('}'). Else 0. */
+u8 ch_tag_letter(const char **s);
+/* For an export: if *s stands at a tag, writes the character as UTF-8 at o, which
+ * has 4 bytes, and returns their number, *s at the end of the tag. Else 0. */
+int ch_tag_utf8(const char **s, u8 *o);
+/* What the code k of a code page of DOS means, if GUS has no such character: its
+ * number; else 0. And the code for a number, or 0. */
+u16 ch_other(int set, u8 k);
+u8 ch_other_code(int set, u32 u);
+
 #endif

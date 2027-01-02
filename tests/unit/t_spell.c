@@ -192,6 +192,9 @@ static void test_next_word(void)
     words_are("(see src/spell/x.c) or", "see or");
     words_are("a \\b{bold word}\\fn{note} b", "a bold word note b");
     words_are("caf\xE9 \xE9t\xE9 tea", "tea");
+    /* A letter that no dictionary has: the word is not judged. */
+    words_are("a {u+0141}ukasz Zd{u+0119}cie b", "a b");
+    words_are("{u+fedc} {U+abcd} c", "U abcd c");
     words_are("end", "end");
     words_are("end'", "end");
     words_are("'", "");

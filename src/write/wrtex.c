@@ -52,6 +52,37 @@ static void length(Out *o, const char *name, PrLen v)
 
 /* ================= text ================= */
 
+/* A tag like {u+0141} for a letter of Latin that TeX can make: its length. Else
+ * 0, and it stays as it is. */
+static u16 put_tag(Out *o, const u8 *s, u16 n)
+{
+    static const char accent[] = "=uk'^.v c~Hr";
+    char cmd[8];
+    u8 c, mark, printed;
+    u32 u;
+
+    n = (u16)ch_tag(s, n, &u);
+    if (n > 0 && u == '{') {
+        puts_(o, "\\{");
+        return n;
+    }
+    if (n == 0 || (c = ch_latin(u, &mark, &printed)) == 0)
+        return 0;
+    if (mark == CH_A_DOTLESS)
+        puts_(o, "\\i{}");
+    else if (mark == CH_A_STROKE && (c == 'L' || c == 'l'))
+        puts_(o, c == 'L' ? "\\L{}" : "\\l{}");
+    else if (mark == CH_A_STROKE && (c == 'D' || c == 'd'))
+        puts_(o, c == 'D' ? "\\DJ{}" : "\\dj{}");
+    else if (mark < sizeof accent && mark != CH_A_STROKE) {
+        gus_fmt(cmd, sizeof cmd, c == 'i' || c == 'j' ? "\\%c{\\%c}"
+                : "\\%c{%c}", accent[mark - 1], c);
+        puts_(o, cmd);
+    } else
+        return 0;
+    return n;
+}
+
 static void text(Out *o, const u8 *s, u16 n)
 {
     static const struct {
@@ -83,6 +114,10 @@ static void text(Out *o, const u8 *s, u16 n)
                 nl(o);
             else
                 puts_(o, " ");
+            continue;
+        }
+        if (c == '{' && (i = put_tag(o, s + k, (u16)(n - k))) > 0) {
+            k = (u16)(k + i - 1);
             continue;
         }
         for (i = 0; i < GUS_COUNT(sign) && sign[i].c != c; i++)
@@ -141,12 +176,12 @@ static void runs(Out *o, u32 from, u32 to, int notes)
         { TXA_MONO, "\\texttt{" }
     };
     u8 buf[128];
-    u16 n, attr, i;
+    u16 skip, n, attr, i;
     int note = 0;
 
     while (from < to) {
-        n = tx_run(o->t, from, buf, (u16)GUS_MIN(to - from, sizeof buf),
-                   &attr);
+        n = wr_run(o->t, from, buf, (u16)GUS_MIN(to - from, sizeof buf),
+                   &attr, &skip);
         if (n == 0)
             break;
         if (attr & TXA_FIELD)
@@ -168,7 +203,7 @@ static void runs(Out *o, u32 from, u32 to, int notes)
         if (attr & TXA_FIELD)
             put_field(o, from, n);
         else
-            text(o, buf, n);
+            text(o, buf + skip, (u16)(n - skip));
         for (i = 0; i < GUS_COUNT(mark); i++)
             if (attr & mark[i].bit)
                 puts_(o, "}");
@@ -182,9 +217,14 @@ static void runs(Out *o, u32 from, u32 to, int notes)
 
 static void head_part(Out *o, const char *s)
 {
+    int k;
+    u32 u;
+
     for (; *s; s++) {
         if (*s != '&' || s[1] == 0) {
-            text(o, (const u8 *)s, 1);
+            k = ch_tag((const u8 *)s, (u16)strlen(s), &u);
+            text(o, (const u8 *)s, (u16)GUS_MAX(k, 1));
+            s += GUS_MAX(k, 1) - 1;
             continue;
         }
         switch (*++s) {

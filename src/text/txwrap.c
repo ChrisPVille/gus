@@ -1,6 +1,8 @@
 /* txwrap.c -- breaking paragraphs into screen lines, and words. */
 #include "tx_int.h"
 #include "guscore.h"
+#include "guschar.h"
+#include <string.h>
 
 #define AHEAD 128U          /* characters read at a time */
 #define BEHIND 32U          /* the same, going backwards */
@@ -76,9 +78,23 @@ u32 tx_wrap_line(const TxStore *t, u32 from, u16 first_width, u16 width,
     }
 }
 
+u32 tx_tag_edge(const TxStore *t, u32 pos, int right)
+{
+    u8 buf[2 * (CH_TAG - 2)];
+    const u16 at = (u16)GUS_MIN(pos, CH_TAG - 2);
+    const u16 n = tx_read(t, pos - at, buf, sizeof buf);
+    u16 from, to;
+
+    if (at == 0 || memchr(buf, '{', at) == NULL)        /* as it nearly always is */
+        return pos;
+    from = ch_tag_in(buf, n, at, &to);
+    return pos - at + (right ? to : from);
+}
+
 /* ---- words ----
- * A word is a run of letters, digits, '_', '\'' and bytes above 127, or a
- * run of other visible characters. Blanks and paragraph marks separate. */
+ * A word is a run of letters, digits, '_', '\'', bytes above 127 and tags of
+ * characters, {u+0141}, or a run of other visible characters. Blanks and
+ * paragraph marks separate. */
 
 static int word_class(u8 ch)
 {
@@ -87,6 +103,14 @@ static int word_class(u8 ch)
     if (gus_isalnum(ch) || ch == '_' || ch == '\'' || ch >= 128)
         return 1;
     return 2;
+}
+
+static int class_at(const TxStore *t, u32 pos, u8 ch)
+{
+    const int k = word_class(ch);
+
+    pos += ch == '{';
+    return k == 2 && tx_tag_edge(t, pos, 0) != pos ? 1 : k;
 }
 
 u32 tx_word_start(const TxStore *t, u32 pos)
@@ -102,7 +126,7 @@ u32 tx_word_start(const TxStore *t, u32 pos)
         n = (u16)GUS_MIN(pos, BEHIND);
         n = tx_read(t, pos - n, buf, n);
         for (; n > 0; n--, pos--) {
-            k = word_class(buf[n - 1]);
+            k = class_at(t, pos - 1, buf[n - 1]);
             if (cls == 0)
                 cls = k;
             else if (k != cls)
@@ -120,7 +144,7 @@ u32 tx_word_next(const TxStore *t, u32 pos)
 
     while ((n = tx_read(t, pos, buf, BEHIND)) > 0) {
         for (i = 0; i < n; i++, pos++) {
-            k = word_class(buf[i]);
+            k = class_at(t, pos, buf[i]);
             if (cls < 0)
                 cls = k;
             if (k != 0 && k != cls)

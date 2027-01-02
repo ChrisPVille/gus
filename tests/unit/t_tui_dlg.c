@@ -905,6 +905,55 @@ static void test_contrast(void)
     tk_close();
 }
 
+/* ---- a character that GUS has not ---- */
+
+static void type_tag(void) { tui_no_char(0x141); }
+static void see_secret(void) { CHECK_EQ(tui_tag_did, TUI_TAG_SECRET); }
+static void see_not(void) { CHECK_EQ(tui_tag_did, TUI_TAG_NOT); }
+static void see_file(void) { CHECK_EQ(tui_tag_did, TUI_TAG_FILE); }
+static void see_full(void) { CHECK_EQ(tui_tag_did, TUI_TAG_FULL); }
+static void see_in(void) { CHECK_EQ(tui_tag_did, TUI_TAG_IN); }
+
+static void test_tags(void)
+{
+    static const Step in[] = {
+        { 0, 0, type_tag }, { 0, 0, see_in }, { 'x', 0, 0 }, { SK_LEFT, 0, 0 },
+        { SK_LEFT, 0, 0 }, { 'a', 0, 0 }, { SK_RIGHT, 0, 0 }, { 'b', 0, 0 },
+        { 0, 0, type_tag }, { 0, 0, type_tag }, { SK_BKSP, 0, 0 },
+        { SK_HOME, 0, 0 }, { SK_RIGHT, 0, 0 }, { SK_DEL, 0, 0 },
+        { SK_TAB, 0, 0 }, { 0, 0, type_tag }, { 0, 0, see_not },
+        { SK_TAB, 0, 0 }, { 0, 0, type_tag }, { 0, 0, see_secret },
+        { SK_ENTER, 0, 0 }
+    };
+    static const Step full[] = {        /* 40 characters go in */
+        { SK_END, 0, 0 }, { 0, 0, type_tag }, { 0, 0, see_full },
+        { SK_BKSP, 0, 0 }, { 0, 0, type_tag }, { 0, 0, see_in },
+        { SK_ENTER, 0, 0 }
+    };
+    static const Step file[] = {
+        { 0, 0, type_tag }, { 0, 0, see_file }, { 'x', 0, 0 }, { SK_ENTER, 0, 0 }
+    };
+    char buf[20] = "";
+
+    CHECK(tk_open_mem(80, 25));
+    make();
+    tui_dlg_focus(dlg, ID_TEST_TEXT);
+    TRY(in, IDOK);
+    CHECK_STR(text_of(ID_TEST_TEXT), "ab{u+0141}x");
+    CHECK_STR(text_of(ID_TEST_NUM), "");
+    CHECK_STR(text_of(ID_TEST_PASS), "");
+    tui_dlg_set_text(dlg, ID_TEST_TEXT, "123456789012345678901234567890123");
+    tui_dlg_focus(dlg, ID_TEST_TEXT);
+    TRY(full, IDOK);
+    CHECK_STR(text_of(ID_TEST_TEXT), "12345678901234567890123456789012{u+0141}");
+    tui_dlg_free(dlg);
+    SCRIPT(file);
+    CHECK_EQ(tui_prompt_file("Name", "Name:", buf, sizeof buf), IDOK);
+    CHECK_STR(buf, "x");
+    CHECK(tk_consistent());
+    tk_close();
+}
+
 int main(int argc, char **argv)
 {
     dt_main(argc, argv);
@@ -913,6 +962,7 @@ int main(int argc, char **argv)
     GT_RUN(test_vt_keys);
     GT_RUN(test_letters);
     GT_RUN(test_edit);
+    GT_RUN(test_tags);
     GT_RUN(test_marks);
     GT_RUN(test_lists);
     GT_RUN(test_buttons);

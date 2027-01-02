@@ -10,6 +10,8 @@ Where a statement comes from:
 
 Sizes in bytes and cycles are estimates unless a source is named.
 
+**Later than this (2027-01-02):** steps 1 to 5 are built. What is built for characters outside the set, and the plan for steps 6 to 8 and after, are in [../characters.md](../characters.md), which replaces sections 7 (from step 6 on) and 8 here. The owner's answers at the end of this page stand, but for the rule that a typed character is not entered until step 8.
+
 ## The proposal in short
 
 | | |
@@ -361,6 +363,8 @@ Resident bytes are for DOS and are estimates. Together they are about 1,700 of t
 - **Files:** new `src/core/guschar.c`, `txgw.c`, `txbuild.c`, `txtxt.c`, `txmd.c`, `cacsv.c`, `reccsv.c`, `cdvcard.c`, `clical.c`, `plical.c`, `wrmdata.c`, `wrchars.c`, `wrtex.c`, `wrtroff.c`, `find` (both forms; version 2 of the search index), `mtmigr.c`, docs/formats.
 - **Tests:** files of alpha1 kept in `tests/data/old` and read; a round trip of all 218; files damaged at every byte; power loss (`t_docpow`); opening 100 KB, which is over its budget already, must not become slower for ASCII.
 - **The tester sees:** a document opens right in any modern editor. CSV and Markdown with accents come in right. Documents written with alpha1 on a UTF-8 terminal are mostly repaired.
+
+Steps 6 to 8 as they were proposed. The plan that holds is in [../characters.md](../characters.md).
 
 ### Step 6: UTF-8 in record files and workbooks
 

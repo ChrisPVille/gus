@@ -154,7 +154,7 @@ dialog DLG_TM_CONN "Connection" 62 17
   label  -              2  1 12 "&Name:"
   edit   ID_TM_NAME    16  1 24 max=23
   label  -              2  2 12 "&Line:"
-  edit   ID_TM_LINE    16  2 42 max=63
+  edit   ID_TM_LINE    16  2 42 max=63 file
   label  -              2  4 12 "&Speed:"
   combo  ID_TM_SPEED   16  4 12
   label  -             32  4 12 "&Format:"
@@ -166,16 +166,16 @@ dialog DLG_TM_CONN "Connection" 62 17
   group  -              1  8 58 5 "Modem"
   check  ID_TM_ISMODEM  3  9 40 "There is a &modem on this line"
   label  -              3 10 12 "&Prepare:"
-  edit   ID_TM_INIT    16 10 40 max=39
+  edit   ID_TM_INIT    16 10 40 max=39 file
   label  -              3 11 12 "N&umber:"
-  edit   ID_TM_PHONE   16 11 40 max=39
+  edit   ID_TM_PHONE   16 11 40 max=39 file
   button IDOK          18 13 10 "OK" default
   button IDCANCEL      32 13 10 "Cancel"
 end
 
 dialog DLG_TM_LOG "Capture" 60 9
   label  -              2  1 8 "&File:"
-  edit   ID_TM_LOGFILE 11  1 45 max=199
+  edit   ID_TM_LOGFILE 11  1 45 max=199 file
   check  ID_TM_LOGADD  11  2 44 "&Add to the file if it is there"
   check  ID_TM_LOGALL  11  3 44 "With all contro&l characters"
   button IDOK          17  5 10 "OK" default
@@ -188,7 +188,7 @@ dialog DLG_TM_XFER "File Transfer" 60 13
   radio  ID_TM_X        2  3 50 "&XMODEM"
   radio  ID_TM_XK       2  4 50 "XMODEM, &1 KB at a time"
   label  ID_TM_WHAT     2  6 8   ""
-  edit   ID_TM_PATH    11  6 45 max=199
+  edit   ID_TM_PATH    11  6 45 max=199 file
   check  ID_TM_RESUME  11  7 45 "Co&ntinue a file sent in part (ZMODEM)"
   button IDOK          17  9 10 "Begin" default
   button IDCANCEL      31  9 10 "Cancel"

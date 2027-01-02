@@ -205,6 +205,7 @@ void io_wr_file(IoWr *w, OsFile f, u8 *buf, u16 cap)
     w->sum_from = 0;
     w->tell = NULL;
     w->chars = 0;
+    w->brace = 0;
 }
 
 void io_wr_mem(IoWr *w, u8 *buf, u16 cap)
@@ -249,11 +250,17 @@ int io_flush(IoWr *w)
     return w->err;
 }
 
+static int full(IoWr *w)
+{
+    return w->chars & IO_CH_TAGS ? io_wr_part(w) : io_flush(w);
+}
+
 void io_putc(IoWr *w, int c)
 {
     u8 high;
 
-    if (w->chars != 0 && (c & 0x80)) {
+    if (w->chars != 0 &&
+        ((c & 0x80) || (c == '}' && (w->chars & IO_CH_TAGS)))) {
         high = (u8)c;
         io_wr_text(w, &high, 1);
         return;
@@ -265,7 +272,7 @@ void io_putc(IoWr *w, int c)
             w->err = GE_TOOBIG;
             return;
         }
-        if (io_flush(w) != GE_OK)
+        if (full(w) != GE_OK)
             return;
     }
     w->buf[w->len++] = (u8)c;
@@ -276,7 +283,7 @@ void io_write(IoWr *w, const void *src, u16 n)
 {
     const u8 *s = (const u8 *)src;
 
-    if (w->chars != 0) {
+    if (w->chars & (u8)~IO_CH_TAGS) {
         io_wr_text(w, s, n);
         return;
     }
@@ -288,7 +295,7 @@ void io_write(IoWr *w, const void *src, u16 n)
                 w->err = GE_TOOBIG;
                 return;
             }
-            if (io_flush(w) != GE_OK)
+            if (full(w) != GE_OK)
                 return;
             continue;
         }

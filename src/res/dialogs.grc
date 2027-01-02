@@ -85,7 +85,7 @@ end
 
 dialog DLG_FILE "" 64 20
   label  -             2  1 11 "File &name:"
-  edit   ID_FILE_NAME 14  1 46 max=199
+  edit   ID_FILE_NAME 14  1 46 max=199 file
   text   ID_FILE_DIR   2  3 58 1 ""
   group  -             1  4 60 11 "Fi&les"
   list   ID_FILE_LIST  2  5 58 9

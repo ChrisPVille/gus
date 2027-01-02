@@ -10,6 +10,7 @@
 #include "gusmem.h"
 #include "tui_int.h"
 #include "gusres.h"
+#include "guschar.h"
 #include <string.h>
 
 #define ABS(n) ((n) < 0 ? -(n) : (n))
@@ -342,47 +343,68 @@ int tui_grid_done(TuiGrid *g, int accept)
     return 1;
 }
 
-static void insert(TuiGrid *g, char c)
+/* Puts in n characters, or none of them: 0. */
+static int insert(TuiGrid *g, const char *s, u16 n)
 {
     if (g->whole)
         g->len = g->cur = 0;
     g->whole = 0;
-    if (g->len + 1 >= TUI_GRID_TEXT) {
+    if (g->len + n >= TUI_GRID_TEXT) {
         scr_bell();
-        return;
+        return 0;
     }
-    memmove(g->edit + g->cur + 1, g->edit + g->cur, (u16)(g->len - g->cur));
-    g->edit[g->cur++] = c;
-    g->edit[++g->len] = 0;
+    memmove(g->edit + g->cur + n, g->edit + g->cur, (u16)(g->len - g->cur));
+    memcpy(g->edit + g->cur, s, n);
+    g->cur = (u8)(g->cur + n);
+    g->len = (u8)(g->len + n);
+    g->edit[g->len] = 0;
     show_text(g);
+    return 1;
 }
 
-/* Takes out the character at a place. */
-static void take_out(TuiGrid *g, int at)
+/* A place in the text, which is not inside a tag like {u+0141}. */
+static u8 place(const TuiGrid *g, int to, int right)
 {
+    u16 at = (u16)GUS_MAX(0, GUS_MIN(to, (int)g->len)), end;
+
+    if (memchr(g->edit, '{', at) == NULL)
+        return (u8)at;
+    at = ch_tag_in((const u8 *)g->edit, g->len, at, &end);
+    return (u8)(right ? end : at);
+}
+
+/* Takes out the character before or behind the cursor. */
+static void take_out(TuiGrid *g, int back)
+{
+    u8 at = back ? place(g, g->cur - 1, 0) : g->cur;
+    u8 to = back ? g->cur : place(g, g->cur + 1, 1);
+
     if (g->whole) {
         at = 0;
-        g->len = 1;
+        to = g->len;
     }
     g->whole = 0;
-    if (at < 0 || at >= g->len)
+    if (at >= to)
         return;
-    memmove(g->edit + at, g->edit + at + 1, (u16)(g->len - at - 1));
-    g->edit[--g->len] = 0;
-    g->cur = (u8)at;
+    memmove(g->edit + at, g->edit + to, (u16)(g->len - to));
+    g->len = (u8)(g->len - (to - at));
+    g->edit[g->len] = 0;
+    g->cur = at;
     show_text(g);
 }
 
 static void text_to(TuiGrid *g, int to)
 {
     g->whole = 0;
-    g->cur = (u8)GUS_MAX(0, GUS_MIN(to, (int)g->len));
+    g->cur = place(g, to, to > g->cur);
     show_text(g);
 }
 
 /* A key while a text is typed. All are used: none does something else. */
 static void text_key(TuiGrid *g, u16 key)
 {
+    const char c = (char)key;
+
     switch (key) {
     case SK_ESC:
         (void)tui_grid_done(g, 0);
@@ -413,14 +435,21 @@ static void text_key(TuiGrid *g, u16 key)
         text_to(g, g->len);
         return;
     case SK_BKSP:
-        take_out(g, g->cur - 1);
+        take_out(g, 1);
         return;
     case SK_DEL:
-        take_out(g, g->cur);
+        take_out(g, 0);
         return;
     }
     if (key >= ' ' && key < 0x100 && key != 127)
-        insert(g, (char)key);
+        (void)insert(g, &c, 1);
+}
+
+void tui_grid_tag(TuiGrid *g)
+{
+    if (g->edit != NULL || (g->host->change != NULL && begin(g, 1)))
+        tui_tag_did = (u8)(insert(g, tui_tag, (u16)strlen(tui_tag))
+                           ? TUI_TAG_IN : TUI_TAG_FULL);
 }
 
 /* ---- keys and mouse ---- */
@@ -495,7 +524,7 @@ int tui_grid_key(TuiGrid *g, u16 key)
     if (key < ' ' || key >= 0x100 || key == 127)
         return 0;
     if (begin(g, 1))
-        insert(g, (char)key);
+        text_key(g, key);
     return 1;
 }
 

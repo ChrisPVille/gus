@@ -3,6 +3,7 @@
  * Three modes, as in Lotus and Excel. ENTER: a new entry was begun by typing;
  * the arrow keys finish it and move on, but behind an operator of a formula
  * they point at a cell (POINT). EDIT, with F2: they move in the text. */
+#include "guschar.h"
 #include "ca_ui.h"
 #include "ca_rule.h"
 #include "ca_more.h"
@@ -229,6 +230,35 @@ void ca_line_replace(CaWin *w, u16 from, u16 to, const char *s)
     show(w, from);
 }
 
+/* The place `to` of the text, which is not inside a tag like {u+0141}. */
+static u16 place(const CaWin *w, u16 to, int right)
+{
+    u16 end;
+
+    if (memchr(w->text, '{', to) == NULL)
+        return to;
+    to = ch_tag_in((const u8 *)w->text, w->len, to, &end);
+    return right ? end : to;
+}
+
+/* A character that GUS does not have: TUI_TAG_*. */
+u8 ca_line_tag(CaWin *w)
+{
+    const u16 n = (u16)strlen(tui_tag), was = w->len;
+
+    if (w->mode == CM_READY) {
+        ca_line_begin(w, CM_ENTER, '{');
+        if (w->mode == CM_READY)
+            return TUI_TAG_TOLD;
+        ca_line_insert(w, tui_tag + 1, (u16)(n - 1));
+        return TUI_TAG_IN;
+    }
+    if (was + n >= FM_SRC_MAX)
+        return TUI_TAG_FULL;
+    ca_line_insert(w, tui_tag, n);
+    return TUI_TAG_IN;
+}
+
 void ca_line_char(CaWin *w, u16 ch)
 {
     char c = (char)ch;
@@ -409,7 +439,7 @@ int ca_line_key(CaWin *w, u16 key)
             i = 0xFFFF;
         }
         if (i != 0xFFFF) {
-            w->cur = i;
+            w->cur = place(w, i, i > w->cur);
             show(w, 0xFFFF);
             return 1;
         }
@@ -420,7 +450,9 @@ int ca_line_key(CaWin *w, u16 key)
     if (key == SK_BKSP || key == SK_DEL) {
         i = (u16)(w->cur - (key == SK_BKSP));
         if (i < w->len) {               /* also when it is below 0 */
-            take_out(w, i, (u16)(i + 1));
+            row = place(w, (u16)(i + 1), 1);
+            i = place(w, i, 0);
+            take_out(w, i, row);
             show(w, i);
         }
         if (w->mode == CM_POINT)

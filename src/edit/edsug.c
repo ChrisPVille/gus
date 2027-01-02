@@ -110,7 +110,7 @@ int ed_sug_over(EdView *v)
     int rc = GE_OK;
 
     if (tx_char(v->t, at) != '\n')
-        rc = ed_sug_remove(v, at, at + 1, 1);
+        rc = ed_sug_remove(v, at, tx_tag_edge(v->t, at + 1, 1), 1);
     v->cur = v->anchor = pos;
     v->cy = -1;
     return rc;

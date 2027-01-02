@@ -520,7 +520,7 @@ static int find_key(PlWin *w, u16 key)
             find_mode(w, 0);
             return 1;
         }
-        w->show.find[n - 1] = 0;
+        tui_tag_back(w->show.find);
     } else if (key >= ' ' && key < 256 && n < sizeof w->show.find - 1) {
         w->show.find[n] = (char)key;
         w->show.find[n + 1] = 0;
@@ -658,6 +658,15 @@ static int event(TuiWin *win, const TuiEvent *ev)
         return w->finding && find_key(w, ev->key);
     case TUI_EV_CHAR:
         return w->finding ? find_key(w, ev->key) : letter(w, ev->key);
+    case TUI_EV_TAG:
+        if (!w->finding)
+            w->show.find[0] = 0;        /* as a letter */
+        if (tui_tag_add(w->show.find, sizeof w->show.find)) {
+            w->finding = 1;
+            pl_hint(w);
+            refilter(w);
+        }
+        return 1;
     case TUI_EV_MOUSE:
         if (click(w, ev))
             return 1;

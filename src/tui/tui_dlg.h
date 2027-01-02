@@ -122,6 +122,8 @@ const char *tui_ctl_row(const Ctl *c, u16 row);
 void tui_ctl_field_reset(TuiDlg *d, int i);
 /* Keys, already translated by the caller. Return 1 if used. */
 int tui_ctl_field_key(TuiDlg *d, int i, u16 key);
+/* Puts tui_tag in: sets tui_tag_did. */
+void tui_ctl_field_tag(TuiDlg *d, int i);
 /* Cut, copy and paste, on the keys they have in texts. 1: it was one. */
 int tui_ctl_field_clip(TuiDlg *d, int i, u16 key);
 int tui_ctl_list_key(TuiDlg *d, int i, u16 key);

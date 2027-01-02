@@ -23,7 +23,7 @@ u32 ed_snap(EdView *v, u32 pos, int on)
     const u8 kind = kind_at(v, pos);
 
     if (kind != ED_OBJECT && kind != ED_DEF)
-        return pos;
+        return tx_tag_edge(v->t, pos, on);
     start = tx_para_start(v->t, pos);
     if (on && pos > start && tx_para_end(v->t, pos) < ed_last(v))
         return tx_para_end(v->t, pos) + 1;

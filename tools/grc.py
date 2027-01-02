@@ -39,7 +39,7 @@ PREDEFINED_IDS = {"IDOK": 1, "IDCANCEL": 2, "IDYES": 3, "IDNO": 4,
 CONTROLS = {
     "label": (1, False, True, ()),
     "text": (2, True, None, ()),
-    "edit": (3, False, False, ("max", "num", "password", "with")),
+    "edit": (3, False, False, ("max", "num", "password", "with", "file")),
     "check": (4, False, True, ()),
     "radio": (5, False, True, ()),
     "list": (6, True, False, ()),
@@ -53,7 +53,7 @@ CONTROLS = {
 }
 HINT_W = 78                 # of the help of a command, on the last line of 80 columns
 PAGES = 9                   # of a tabs control
-OPTION_BITS = {"default": 1, "num": 2, "password": 4, "edit": 8, "with": 16}
+OPTION_BITS = {"default": 1, "num": 2, "password": 4, "edit": 8, "with": 16, "file": 32}
 # Key maps from before Phase 2A, kept for who knows them: their keys may hide a
 # menu or a key that is the same everywhere (docs/phase2a/keys.md).
 OLD_MAPS = ("classic", "classicvt", "wordstar", "lotus", "testseq")

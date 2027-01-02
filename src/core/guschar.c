@@ -5,6 +5,7 @@
  * read by index, by the functions of this file only, and take no memory while
  * they are not needed. */
 #include "guschar.h"
+#include <string.h>
 
 /* What stands for the characters from 128 on where there is only ASCII. A sign
  * whose look-alike would say something else (per mille, fractions, raised
@@ -208,4 +209,156 @@ u8 ch_compose(u8 a, u8 b)
             ((u8)pairs[i] == b && (u8)pairs[i + 1] == a))
             return (u8)(128 + i / 2);
     return 0;
+}
+
+/* ================= characters that GUS has not ================= */
+
+int ch_tag(const u8 *s, u16 n, u32 *u)
+{
+    u32 v = 0;
+    u16 i;
+    u8 c;
+
+    if (n < 8 || s[0] != '{' || s[1] != 'u' || s[2] != '+')
+        return 0;
+    for (i = 3; i < n && i < 9; i++) {
+        c = s[i];
+        if (c >= '0' && c <= '9')
+            c = (u8)(c - '0');
+        else if (c >= 'a' && c <= 'f')
+            c = (u8)(c - 'a' + 10);
+        else
+            break;
+        v = v << 4 | c;
+    }
+    if (i < 7 || i == n || s[i] != '}' || (i > 7 && s[3] == '0') ||
+        (v < 0xA0 && v != '{') || (v >= 0xD800UL && v < 0xE000UL) ||
+        v > 0x10FFFFUL)
+        return 0;
+    *u = v;
+    return i + 1;
+}
+
+u16 ch_tag_in(const u8 *s, u16 n, u16 at, u16 *to)
+{
+    u16 i;
+    u32 u;
+
+    for (i = at; i > 0 && at - i < CH_TAG - 2; ) {
+        i--;
+        if (s[i] == '{') {
+            *to = (u16)(i + ch_tag(s + i, (u16)(n - i), &u));
+            if (*to > at)
+                return i;
+            break;
+        }
+    }
+    *to = at;
+    return at;
+}
+
+int ch_tag_cut(const u8 *s, u16 n, u16 a, u16 b)
+{
+    u16 to;
+
+    return memchr(s, '{', n) != NULL &&
+           (ch_tag_in(s, n, a, &to) != a || ch_tag_in(s, n, b, &to) != b);
+}
+
+int ch_put_code(u8 *o, u32 u)
+{
+    int n = u < 0x80 ? 1 : u < 0x800 ? 2 : u < 0x10000UL ? 3 : 4, i;
+
+    for (i = n - 1; i > 0; i--, u >>= 6)
+        o[i] = (u8)(0x80 | ((u16)u & 0x3F));
+    o[0] = (u8)(n == 1 ? u : ((0xF00U >> n) & 0xFF) | (u16)u);
+    return n;
+}
+
+/* U+0100 to U+017F, and behind them U+0218 to U+021B: the letter, and what is on
+ * it: CH_A_* + 0x40, or + 0x60 if the fonts of PostScript have it. */
+static const char GUS_CODE latin[265] =
+    "AaaaAbabAcacCdcdCEcECFcFCgcgDgdgDhdhEaeaEBeBEfefEcecEgegGEgEGbgb"
+    "GFgFGigiHEhEHHhHIJiJIaiaIBiBIcicIfio    JEjEKiki  LdldLiliLglgLN"
+    "lNLhlhNdndNiniNgng      OaoaOBoBOkok    RdrdRiriRgrgSdsdSEsESisi"
+    "    TitiTgtgTHtHUJuJUauaUBuBUlulUkukUcucWEwEYEyE  ZdzdZfzf      "
+    "SmsmTmtm";
+
+u8 ch_latin(u32 u, u8 *mark, u8 *printed)
+{
+    u16 i;
+
+    if (u >= 0x218 && u < 0x21C)
+        u -= 0x218 - 0x180;
+    else if (u < 0x100 || u >= 0x180)
+        return 0;
+    i = (u16)((u16)(u - 0x100) * 2);
+    if (latin[i] == ' ')
+        return 0;
+    *mark = (u8)(latin[i + 1] & 0x1F);
+    *printed = (u8)((latin[i + 1] & 0x20) != 0);
+    return (u8)latin[i];
+}
+
+u8 ch_tag_letter(const char **s)
+{
+    u32 u;
+    const int n = ch_tag((const u8 *)*s, (u16)GUS_MIN(strlen(*s), CH_TAG), &u);
+    u8 mark, printed;
+
+    if (n == 0)
+        return 0;
+    *s += n - 1;
+    return ch_latin(u, &mark, &printed);
+}
+
+int ch_tag_utf8(const char **s, u8 *o)
+{
+    u32 u;
+    const int n = ch_tag((const u8 *)*s, (u16)GUS_MIN(strlen(*s), CH_TAG), &u);
+
+    if (n == 0)
+        return 0;
+    *s += n - 1;
+    return ch_put_code(o, u);
+}
+
+/* Code page 437 from 176 on; 0: GUS has it. In 850 the lines and blocks are the
+ * same. */
+static const u16 GUS_CODE more437[80] = {
+    0x2591, 0x2592, 0x2593, 0x2502, 0x2524, 0x2561, 0x2562, 0x2556,
+    0x2555, 0x2563, 0x2551, 0x2557, 0x255D, 0x255C, 0x255B, 0x2510,
+    0x2514, 0x2534, 0x252C, 0x251C, 0x2500, 0x253C, 0x255E, 0x255F,
+    0x255A, 0x2554, 0x2569, 0x2566, 0x2560, 0x2550, 0x256C, 0x2567,
+    0x2568, 0x2564, 0x2565, 0x2559, 0x2558, 0x2552, 0x2553, 0x256B,
+    0x256A, 0x2518, 0x250C, 0x2588, 0x2584, 0x258C, 0x2590, 0x2580,
+    0x03B1, 0, 0x0393, 0x03C0, 0x03A3, 0x03C3, 0, 0x03C4,
+    0x03A6, 0x0398, 0x03A9, 0x03B4, 0x221E, 0x03C6, 0x03B5, 0x2229,
+    0x2261, 0, 0x2265, 0x2264, 0x2320, 0x2321, 0, 0x2248,
+    0, 0x2219, 0, 0x221A, 0x207F, 0, 0x25A0, 0
+};
+
+u16 ch_other(int set, u8 k)
+{
+    if (k < 128 || ch_back(set, k) != 0)
+        return 0;
+    if (set == CH_437)
+        return (u16)(k == 0x9E ? 0x20A7 : k == 0xA9 ? 0x2310
+                     : k >= 0xB0 ? more437[k - 0xB0] : 0);
+    if (set != CH_850 && set != CH_858)
+        return 0;
+    return (u16)(k == 0xD5 ? 0x0131 : k == 0xF2 ? 0x2017
+                 : (k >= 0xB0 && k < 0xE0) || k == 0xFE ? more437[k - 0xB0]
+                 : 0);
+}
+
+u8 ch_other_code(int set, u32 u)
+{
+    u8 i, k = (u8)(u == 0x20A7 ? 0x9E : u == 0x2310 ? 0xA9 : u == 0x0131 ? 0xD5
+                   : u == 0x2017 ? 0xF2 : 0);
+
+    for (i = 0; i < 80 && k == 0; i++)
+        if (more437[i] != 0 && more437[i] == u)
+            k = (u8)(i + 0xB0);
+    return (u8)(k != 0 && ch_other(set, k) == u ? k : 0);
 }

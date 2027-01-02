@@ -73,6 +73,8 @@ static u16 squeeze(char *out, const char *title)
         c = (u8)*title;
         if (c >= 128)           /* an accent is left out: CAFE */
             c = ch_like(c);
+        else if (c == '{')      /* {u+0141} is L */
+            c = ch_tag_letter(&title);
         if (gus_isalnum(c) || c == '_' || c == '-')
             out[n++] = (char)gus_toupper(c);
     }

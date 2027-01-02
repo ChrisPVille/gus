@@ -595,6 +595,39 @@ static void test_registry(void)
 }
 #endif
 
+/* A tag, {u+0141}, is one character: the results stay when GUS learns it. */
+static void test_tags(void)
+{
+    open_calc();
+    put("A1", "Z{u+0142}oty 1");
+    put("B1", "=LEN(A1)");
+    put("B2", "=LEFT(A1,2)");
+    put("B3", "=RIGHT(A1,5)");
+    put("B4", "=MID(A1,2,2)");
+    put("B5", "=FIND(\"o\",A1)");
+    put("B6", "=FIND(\"1\",A1)");
+    put("B7", "=UPPER(A1)");
+    put("B8", "=PROPER(\"{u+0142}oty ab\")");
+    put("B9", "=REPLACE(A1,2,1,\"l\")");
+    put("C1", "=SUBSTITUTE(A1,\"1\",\"2\")");
+    put("C2", "=FIND(\"y\",A1,3)");
+    put("C3", "=LEN(\"{U+0142}\")");
+    run_calc(1000);
+    is("B1", "7");
+    is("B2", "\"Z{u+0142}\"");
+    is("B3", "\"oty 1\"");
+    is("B4", "\"{u+0142}o\"");
+    is("B5", "3");
+    is("B6", "7");
+    is("B7", "\"Z{u+0142}OTY 1\"");
+    is("B8", "\"{u+0142}oty Ab\"");
+    is("B9", "\"Zloty 1\"");
+    is("C1", "\"Z{u+0142}oty 2\"");
+    is("C2", "5");
+    is("C3", "8");
+    close_calc();
+}
+
 int main(int argc, char **argv)
 {
     os_init(argc, argv);
@@ -613,6 +646,7 @@ int main(int argc, char **argv)
 #endif
     GT_RUN(test_array_formulas);
     GT_RUN(test_waiting);
+    GT_RUN(test_tags);
     GT_RUN(test_damaged);
 #ifdef GUS_FULL
     GT_RUN(test_dynamic);

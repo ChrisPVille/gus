@@ -165,8 +165,8 @@ static int run_command(const char *cmd)
         last = (char *)app_kept(KEPT_RUN, RUN_MAX, tui_str(STR_RUN_TITLE));
         if (last == NULL)
             return GE_NOMEM;
-        if (tui_prompt(tui_str(STR_RUN_TITLE), tui_str(STR_RUN_LABEL), last,
-                       RUN_MAX) != IDOK || last[0] == 0)
+        if (tui_prompt_file(tui_str(STR_RUN_TITLE), tui_str(STR_RUN_LABEL),
+                            last, RUN_MAX) != IDOK || last[0] == 0)
             return GE_CANCEL;
         cmd = last;
     }

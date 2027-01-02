@@ -81,6 +81,8 @@ void tui_res_popup_item(u16 menu, u16 popup, int i, ResItem *it);
 #define RCF_NUM 0x02        /* edit: digits only */
 #define RCF_PASSWORD 0x04   /* edit: shows stars */
 #define RCF_EDIT 0x08       /* combo: the user may type */
+#define RCF_FILE 0x20       /* edit: the name of a file, a printer or the like:
+                             * no {u+0141} */
 #define RCF_WITH 0x10       /* goes with the marked control before it in its
                              * row, whose letter reaches it, too */
 
@@ -313,6 +315,8 @@ typedef struct TuiModal {
     int (*event)(struct TuiModal *m, const ScrEvent *ev);
     void *ctx;
     u8 done;
+    u8 tags;                    /* it takes SCR_EV_NOCHAR for a TUI_EV_TAG, */
+    u8 through;                 /* or the window does, as it takes the keys */
     struct TuiModal *outer;     /* set by tui_modal_run */
 } TuiModal;
 void tui_modal_run(TuiModal *m);
@@ -346,6 +350,7 @@ extern TuiWin *tui_ahead_win;
 void tui_ahead_begin(void);
 /* Keeps a key. Of more than 64 the rest is lost, and the user told. */
 void tui_ahead_put(u16 key);
+int tui_ahead_room(u16 n);      /* 0, and the user is told, if not so many go in */
 /* The next one, as an event. Returns 0 if there is none (for now). If another
  * window or a dialog is there when the first is asked for, all are dropped and
  * the user is told so. */
@@ -393,8 +398,9 @@ extern i32 tui_day_fixed;
 
 /* ---- characters above 127 (tui_chars.c) ---- */
 /* One came that GUS cannot take: its Unicode number, or 0 for a byte that the
- * terminal should not send. pasted: others came together with it. */
-void tui_no_char(u32 u, int pasted);
+ * terminal should not send. */
+void tui_no_char(u32 u);
+void tui_no_char_ahead(u32 u);  /* under a progress box */
 /* Tells of them, in the next pause; tui_no_chars: there are some. */
 void tui_no_char_tell(void);
 extern u8 tui_no_chars;

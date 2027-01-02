@@ -255,6 +255,7 @@ int pr_draw_parts(PrOut *o, int foot, u16 no, u16 pages)
         n = expand(p, no, pages, part[i], buf);
         if (n == 0)
             continue;
+        pr_letters(o, (u8 *)buf, n);
         w = pr_text_width(font, size, (const u8 *)buf, n);
         x = i == 0 ? left : i == 1 ? left + (right - left - w) / 2
             : right - w;
@@ -495,6 +496,7 @@ void pr_out_free(PrOut *o)
     if (o->x != NULL && o->x->drop != NULL)
         o->x->drop(o);
     mem_pfree(o->state);
+    pr_letters_end(o);
     o->state = NULL;
     o->x = NULL;
 }

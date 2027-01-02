@@ -427,7 +427,7 @@ int wr_filter(WrWin *w, const char *cmd)
     if (a >= b)
         return GE_NOTFOUND;
     if (cmd == NULL) {
-        if (tui_prompt(tui_str(STR_WR_FILTER), tui_str(STR_WR_FILTER_CMD),
+        if (tui_prompt_file(tui_str(STR_WR_FILTER), tui_str(STR_WR_FILTER_CMD),
                        last, sizeof last) != IDOK || last[0] == 0)
             return GE_CANCEL;
         cmd = last;

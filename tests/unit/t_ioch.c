@@ -465,6 +465,61 @@ static void test_damage(void)
         }
 }
 
+/* ================= tags go out as what they stand for ================= */
+
+static void out_as(const char *set, const char *s, const char *want)
+{
+    OsFile f;
+    IoWr w;
+    u16 cap, n = (u16)strlen(s), i;
+    int k;
+
+    io_text_set(set);
+    /* Whatever ends a full buffer: no tag is cut, and none of it is lost. */
+    for (cap = 1; cap < 40; cap++)
+        for (k = 0; k < 2; k++) {
+            f = os_open(FILE_NAME, OS_WR | OS_CREATE | OS_TRUNC);
+            io_wr_file(&w, f, io, cap);
+            io_wr_export(&w);
+            if (k)
+                io_write(&w, s, n);
+            else
+                for (i = 0; i < n; i++)
+                    io_putc(&w, s[i]);
+            CHECK_EQ(io_flush(&w), GE_OK);
+            os_close(f);
+            back[bytes_of(back, sizeof back - 1)] = 0;
+            if (cap >= 16)
+                CHECK_STR((const char *)back, want);
+            CHECK_EQ(io_wr_tell(&w), strlen((const char *)back));
+        }
+    io_text_set("utf8");
+}
+
+static void test_tags_out(void)
+{
+    OsFile f;
+    IoWr w;
+
+    out_as("utf8", "{u+0141}\363d{u+017a} {u+1f600}{x} {u+41} {",
+           "\xc5\x81\xc3\xb3""d\xc5\xba \xf0\x9f\x98\x80{x} {u+41} {");
+    out_as("utf8", "a\\c{u+0141}b", "a\xc5\x81""b");    /* a mark of a document */
+    out_as("utf8", "{u+007b}u+0141}", "{u+0141}");      /* meant as it stands */
+    out_as("437", "{u+03a9}{u+0141}", "\xea{u+0141}");
+    out_as("850", "{u+0131}{u+2502}{u+03a9}", "\xd5\xb3{u+03a9}");
+    out_as("ascii", "{u+0141}", "{u+0141}");
+    out_as("1252", "{u+0141}", "{u+0141}");
+    /* Not in the files of GUS itself: another version reads them, too. */
+    f = os_open(FILE_NAME, OS_WR | OS_CREATE | OS_TRUNC);
+    io_wr_file(&w, f, io, 64);
+    io_wr_chars(&w, CH_UTF8);
+    io_write(&w, "{u+0141}", 8);
+    CHECK_EQ(io_flush(&w), GE_OK);
+    os_close(f);
+    back[bytes_of(back, sizeof back - 1)] = 0;
+    CHECK_STR((const char *)back, "{u+0141}");
+}
+
 int main(int argc, char **argv)
 {
     os_init(argc, argv);
@@ -474,6 +529,7 @@ int main(int argc, char **argv)
     GT_RUN(test_tags);
     GT_RUN(test_export);
     GT_RUN(test_text_import);
+    GT_RUN(test_tags_out);
     GT_RUN(test_documents);
     GT_RUN(test_all_218);
     GT_RUN(test_alpha1);

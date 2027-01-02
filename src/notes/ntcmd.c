@@ -259,8 +259,8 @@ static int pick_book(Notes *n)
     i = tui_pick(tui_str(STR_NT_BOOKS), item, count + 1, sel);
     if (i == count) {
         name[0] = 0;
-        rc = tui_prompt(tui_str(STR_NT_NEW_BOOK), tui_str(STR_NT_BOOK_LABEL),
-                        name, 9) == IDOK && name[0]
+        rc = tui_prompt_file(tui_str(STR_NT_NEW_BOOK),
+                             tui_str(STR_NT_BOOK_LABEL), name, 9) == IDOK && name[0]
             ? nt_switch_book(n, name) : GE_CANCEL;
     } else {
         rc = i >= 0 ? nt_switch_book(n, books[i]) : GE_CANCEL;

@@ -1,5 +1,6 @@
 /* ntfile.c -- the files of notes: notebooks, names, creating a note and
  * changing its title and properties. */
+#include "guschar.h"
 #include "nt_int.h"
 #include "wr_int.h"             /* wr_reason */
 #include "gusres.h"
@@ -67,10 +68,17 @@ int nt_free_name(char *path, u16 size, const char *dir, const char *title)
     OsStat st;
     u16 n = 0, no;
     int rc, d = 0;
+    u8 c;
 
-    for (; *title && n < 8; title++)
-        if (gus_isalnum((u8)*title))
-            name[n++] = (char)gus_tolower((u8)*title);
+    for (; *title && n < 8; title++) {
+        c = (u8)*title;
+        if (c == '{')
+            c = ch_tag_letter(&title);
+        else if (c >= 128)
+            c = ch_like(c);
+        if (gus_isalnum(c))
+            name[n++] = (char)gus_tolower(c);
+    }
     if (n == 0) {
         strcpy(name, "note");
         n = 4;

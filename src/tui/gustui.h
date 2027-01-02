@@ -165,6 +165,22 @@ void tui_key_name(u16 key, char *buf, u16 size);
                                  * negative; the pointer is at x, y. 1: the view
                                  * went there and the cursor stayed. 0: lists
                                  * and the like get TUI_EV_MOUSE, or keys */
+/* A character was typed that GUS does not have. tui_tag is the text that stands
+ * for it, "{u+0141}" (guschar.h). A window whose keys go into a text puts it there
+ * in one piece or not at all, and says so in tui_tag_did. */
+#define TUI_EV_TAG 12
+#define TUI_TAG_NOT 0           /* there is no text here */
+#define TUI_TAG_IN 1
+#define TUI_TAG_FULL 2          /* no room */
+#define TUI_TAG_TOLD 3          /* not in, and the user knows why */
+#define TUI_TAG_FILE 4          /* not in a name of a file */
+#define TUI_TAG_SECRET 5        /* nor in a password */
+extern char tui_tag[];
+extern u8 tui_tag_did;
+/* For a line that grows at its end: puts tui_tag behind s, which has room for size
+ * bytes, and sets tui_tag_did. And takes the last character off, a tag whole. */
+int tui_tag_add(char *s, u16 size);
+void tui_tag_back(char *s);
 #define TUI_EV_CHAR 7           /* a key that maps to no command and is a
                                  * printable character: key holds it */
 
@@ -663,6 +679,8 @@ void tui_grid_paint(TuiGrid *g);
  * replaces it, Del clears it; then Enter, Tab, Up and Down take it, Esc does
  * not. Without change() Enter is not used. */
 int tui_grid_key(TuiGrid *g, u16 key);
+/* For TUI_EV_TAG: a dialog does it itself. */
+void tui_grid_tag(TuiGrid *g);
 /* From event(), for a press, a movement or the wheel; 2 for a second press on
  * the cell cursor. */
 int tui_grid_mouse(TuiGrid *g, const TuiEvent *ev);
@@ -691,6 +709,9 @@ int tui_msgboxf(const char *title, int flags, const char *fmt, ...);
 void tui_error(const char *what, int status);
 /* One-line text prompt; returns IDOK or IDCANCEL. */
 int tui_prompt(const char *title, const char *label, char *buf, u16 size);
+/* The same for the name of a file, or a command: characters that GUS does not
+ * have are refused there, not entered as {u+0141}. */
+int tui_prompt_file(const char *title, const char *label, char *buf, u16 size);
 /* File dialog: directory tree navigation, file list filtered by extension
  * list ("gw;txt;md", NULL = all), a name field. path holds the initial
  * directory or file on entry and the choice on IDOK. */

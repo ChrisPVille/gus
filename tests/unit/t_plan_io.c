@@ -209,6 +209,33 @@ static void test_rules(void)
 }
 #endif
 
+#ifdef GUS_FULL
+/* What GUS has not comes in as its number and goes out as itself. */
+static void test_tags(void)
+{
+    static const char ics[] = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n"
+        "BEGIN:VTODO\r\nUID:p@x\r\nSUMMARY:\xC5\x81\xC3\xB3""d\xC5\xBA {x}\r\n"
+        "END:VTODO\r\nEND:VCALENDAR\r\n";
+    PlShow show;
+    u16 added;
+    OsFile f = os_open("t1.ics", OS_WR | OS_CREATE | OS_TRUNC);
+    Doc *d;
+
+    CHECK_EQ(os_write(f, ics, sizeof ics - 1), (long)sizeof ics - 1);
+    os_close(f);
+    d = plan("t1.grf");
+    CHECK_EQ(import(d, "t1.ics", PL_F_ICS, &added), GE_OK);
+    CHECK_STR(pt_get(rec_of(d), 1, PF_TITLE), "{u+0141}\363d{u+017a} {x}");
+    memset(&show, 0, sizeof show);
+    show.scope = PL_ALL;
+    f = os_open("t2.ics", OS_WR | OS_CREATE | OS_TRUNC);
+    CHECK_EQ(pl_export(d, &show, f, "ics", 0), GE_OK);
+    os_close(f);
+    CHECK(pt_has("t2.ics", "SUMMARY:\xC5\x81\xC3\xB3""d\xC5\xBA {x}\r\n"));
+    doc_discard(d);
+}
+#endif
+
 /* ================= the command line ================= */
 
 static void test_batch(void)
@@ -325,6 +352,9 @@ int main(int argc, char **argv)
     GT_RUN(test_export_stopped);
 #ifdef GUS_FULL
     GT_RUN(test_rules);
+#endif
+#ifdef GUS_FULL
+    GT_RUN(test_tags);
 #endif
     GT_RUN(test_batch);
 #ifdef GUS_FULL

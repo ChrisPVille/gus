@@ -564,6 +564,18 @@ static void put_high(Out *o, u8 c)
         put_byte(o, b[i]);
 }
 
+/* A tag like {u+0141} goes out as the character. Returns 0 if *s is at none. */
+static int put_tag(Out *o, const char **s)
+{
+    u8 b[4];
+    const int n = **s == '{' ? ch_tag_utf8(s, b) : 0;
+    int i;
+
+    for (i = 0; i < n; i++)
+        put_byte(o, b[i]);
+    return n;
+}
+
 /* A text, with what has a meaning in values escaped. commas: they separate
  * values and stay. */
 static void put_text(Out *o, const char *s, int commas)
@@ -576,7 +588,7 @@ static void put_text(Out *o, const char *s, int commas)
             put_byte(o, 'n');
         } else if ((u8)*s >= 0x80) {
             put_high(o, (u8)*s);
-        } else {
+        } else if (!put_tag(o, &s)) {
             put_byte(o, *s);
         }
     }
@@ -599,7 +611,7 @@ static void begin_param(Out *o, const char *label)
         if (*label != '"') {
             if ((u8)*label >= 0x80) {
                 put_high(o, (u8)*label);
-            } else {
+            } else if (!put_tag(o, &label)) {
                 put_byte(o, *label);
             }
         }

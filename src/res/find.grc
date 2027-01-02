@@ -67,17 +67,17 @@ dialog DLG_SEARCH "Find in Files" 64 17
   check  ID_FI_CASE   39  2 20 "&Match case"
   check  ID_FI_WORD   39  3 20 "W&hole words"
   label  -             2  6 10 "&Name:"
-  edit   ID_FI_NAME   13  6 20 max=39
+  edit   ID_FI_NAME   13  6 20 max=39 file
   label  -            34  6 27 "part of it, or with * and ?"
   label  -             2  7 10 "Kin&ds:"
-  edit   ID_FI_EXTS   13  7 20 max=39
+  edit   ID_FI_EXTS   13  7 20 max=39 file
   label  -            34  7 26 "gw;txt or *, empty: usual"
   label  -             2  8 10 "Chan&ged:"
   edit   ID_FI_FROM   13  8 12 max=10
   label  -            27  8 4 "to:"
   edit   ID_FI_TO     32  8 12 max=10 with
   label  -             2 10 10 "&Look in:"
-  edit   ID_FI_DIR    13 10 46 max=199
+  edit   ID_FI_DIR    13 10 46 max=199 file
   label  -            13 11 46 "(empty: your documents)"
   button IDOK         19 13 10 "Find" default
   button IDCANCEL     34 13 10 "Cancel"

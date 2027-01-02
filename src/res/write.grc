@@ -644,7 +644,7 @@ end
 
 dialog DLG_WR_PRINT "Print" 52 20
   label  -               2  1 10 "Pr&inter:"
-  edit   ID_WR_PRINTER  13  1 34 max=60
+  edit   ID_WR_PRINTER  13  1 34 max=60 file
   text   -              13  2 34 1 "(empty: the usual one)"
   group  -               1  3 23 7 "Pages"
   radio  ID_WR_ALL       3  4 10 "&All"

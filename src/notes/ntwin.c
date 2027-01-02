@@ -416,7 +416,10 @@ static void type_filter(Notes *n, u16 key)
     if (key == SK_BKSP) {
         if (len == 0)
             return;
-        text[len - 1] = 0;
+        tui_tag_back(text);
+    } else if (key == 0) {              /* tui_tag */
+        if (!tui_tag_add(text, sizeof text))
+            return;
     } else {
         if (len + 1 >= (u16)sizeof text || (len == 0 && key == ' '))
             return;
@@ -590,6 +593,12 @@ static int event(TuiWin *win, const TuiEvent *ev)
     case TUI_EV_CHAR:
         if (n->focus == NT_LIST) {
             type_filter(n, ev->key);
+            return 1;
+        }
+        break;
+    case TUI_EV_TAG:
+        if (n->focus == NT_LIST) {
+            type_filter(n, 0);
             return 1;
         }
         break;

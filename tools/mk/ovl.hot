@@ -200,7 +200,7 @@ cabook_h: ca_edit_text ca_look_at ca_look_get ca_range_set \
 	ca_misread ca_format_at ca_col_get
 cacalc_h: ca_changed ca_pend ca_area_add join work ca_calc_clock ca_deps_set make_calc
 caline_h: ca_line_accept ready ca_line_fill ca_line_paint room ca_line_begin \
-	mode_is show ca_line_cursor ca_line_key ca_line_char ca_line_insert put_in \
+	mode_is show ca_line_cursor ca_line_key place ca_line_char ca_line_insert put_in \
 	take_out
 castore_h: ca_st_read read_cell find block_of entry_near entry_of get_value \
 	ca_st_next next ca_st_value ca_st_mark ca_st_result set_entry \
@@ -343,9 +343,10 @@ edcmd_h: delete_line delete_word style_command set_mode ed_cmd_state \
 	drop_selection
 edtext_h: is_even put_within ed_ins_begin ins_flush ed_ins_add ed_ins_end ed_replace_selection \
 	change_attr all_have ed_toggle_attr ed_plain ed_set_para undo_redo \
-	ed_newline ed_remove_plain add_cells new_first no_style at_object
+	ed_type_tag ed_newline ed_remove_plain add_cells new_first no_style at_object
 edpaint_h: look put_tab paint_break ed_paint_range
 edmove_h: line_edge para_up para_down
+txwrap_h: word_class class_at tx_word_start tx_word_next
 edrows_h: ed_text_col ed_rows_check jump ed_tall_change tall_line tall_above \
 	ed_rebuild para_row top_line_find place_away ed_find_place ed_selection_ends
 txop_h: add_attr tx_op_add_attr tx_op_add_pattr tx_op_add_cmt \

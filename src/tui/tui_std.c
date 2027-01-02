@@ -158,7 +158,8 @@ void tui_error(const char *what, int status)
 
 /* ================= one line, one of many ================= */
 
-int tui_prompt(const char *title, const char *label, char *buf, u16 size)
+static int prompt(const char *title, const char *label, char *buf, u16 size,
+                  u8 flag)
 {
     TuiDlg *d;
     int id;
@@ -170,6 +171,7 @@ int tui_prompt(const char *title, const char *label, char *buf, u16 size)
         tui_dlg_title(d, title);
         tui_dlg_mark(d, ID_PROMPT_LABEL, label);
         tui_dlg_limit(d, ID_PROMPT_TEXT, (u16)(size - 1));
+        d->ctl[tui_dlg_index(d, ID_PROMPT_TEXT)].flags |= flag;
         tui_dlg_set_text(d, ID_PROMPT_TEXT, buf);
     }
     id = tui_dlg_run(d);
@@ -177,6 +179,16 @@ int tui_prompt(const char *title, const char *label, char *buf, u16 size)
         tui_dlg_get_text(d, ID_PROMPT_TEXT, buf, size);
     tui_dlg_free(d);
     return id;
+}
+
+int tui_prompt(const char *title, const char *label, char *buf, u16 size)
+{
+    return prompt(title, label, buf, size, 0);
+}
+
+int tui_prompt_file(const char *title, const char *label, char *buf, u16 size)
+{
+    return prompt(title, label, buf, size, RCF_FILE);
 }
 
 static void pick_row(void *ctx, u16 row, char *buf, u16 size)
@@ -280,6 +292,8 @@ static void read_keys(void)
             prog.cancelled = 1;
         else if (ev.type == SCR_EV_KEY)
             tui_ahead_put(ev.key);
+        else if (ev.type == SCR_EV_NOCHAR)
+            tui_no_char_ahead(((u32)(u16)ev.x << 16) | ev.key);
         else if (ev.type == SCR_EV_RESIZE)
             tui_win_screen_resized();
     }
