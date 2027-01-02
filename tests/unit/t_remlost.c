@@ -1,6 +1,8 @@
 /* t_remlost.c -- shared documents at a client whose server was started again, or has
  * nothing to join a copy to: another one is fetched and takes its place, with power failures
- * at each point of that; and a server that needs time (docs/phase3/server.md, 4.5). */
+ * at each point of that; a server that needs time (docs/phase3/server.md, 4.5); and
+ * colleagues (docpres.c). */
+#define T_REM_WHO
 #include "t_rem.h"
 
 /* Begins another copy of the document, which is not whole yet. */
@@ -132,6 +134,7 @@ static void test_lost(void)
     CHECK_EQ(doc_share(d), DOC_R_COPY);
     CHECK_EQ(srv.closes, 0);            /* it comes on this channel */
     CHECK_EQ(srv.opens, 2);
+    CHECK(get != NULL && get->r->slot == 2);
     CHECK(there(part_at));
 #ifdef GUS_HOST                         /* DOS writes that down when it is closed */
     CHECK_EQ(size_of(part_at), 3000);
@@ -162,6 +165,7 @@ static void test_lost(void)
     swapped(0);
     CHECK_EQ(srv.opens, 3);
     CHECK(doc_peers(d) != NULL && doc_peers(d)->slot == 3);
+    CHECK_EQ(d->pres->own_slot, 2);
     CHECK(strstr(file(link_at), "\nepoch 2\n") != NULL);
     doc_close(d);
     CHECK_EQ(doc_open(&d, &ed_doctype_write, "aside.gw", 0, NULL), GE_OK);
@@ -457,6 +461,156 @@ static void test_power_swap(void)
     printf("%ld points, %d begun again\n", n - 1, again);
 }
 
+/* ================= colleagues ================= */
+
+static struct {
+    DocPlace own;               /* where the user is */
+    int knows;
+    u32 still;                  /* ms since his last key */
+    int lists, shown;
+} seat;
+
+static int sits(Doc *dd, int what, const DocPeer *p, DocPlace *own)
+{
+    CHECK(dd == d || d == NULL);
+    switch (what) {
+    case DOC_PRES_MOVE:
+        tx_place(dd->pres->op, dd->pres->opn, own);
+        return 0;
+    case DOC_PRES_STILL:
+        own->at[0] = seat.still;
+        own->at[1] = 1000 * seat.still + seat.own.at[0];
+        break;
+    case DOC_PRES_LIST:
+        seat.lists++;
+        break;
+    case DOC_PRES_SHOW:
+        seat.shown++;
+        return 0;
+    case DOC_PRES_REST:
+        return 0;
+    case DOC_PRES_ASK:
+        *own = seat.own;
+        return seat.knows;
+    }
+    return 1;
+}
+
+static void srv_place_of(int slot, u32 at)
+{
+    static u8 buf[10];
+    LkMsg m;
+    u16 n = 0;
+
+    memset(&m, 0, sizeof m);
+    m.channel = srv.channel;
+    m.u.presence.slot = (u8)slot;
+    m.u.presence.count = 2;
+    CHECK_EQ(lk_num_put(at, buf, sizeof buf, &n), GE_OK);
+    CHECK_EQ(lk_num_put(0, buf, sizeof buf, &n), GE_OK);
+    m.u.presence.at.p = buf;
+    m.u.presence.at.n = n;
+    srv_send(&m, LK_PRESENCE);
+}
+
+static void test_presence(void)
+{
+    const DocPeer *p;
+    u32 waits;
+    int n;
+
+    memset(&seat, 0, sizeof seat);
+    seat.knows = 1;
+    seat.own.n = 2;
+    seat.own.at[0] = 3;
+    seat.still = 5000;
+    doc_pres_host = sits;
+    attached();
+    CHECK(doc_peers(d) == NULL);
+    later(2000);
+    CHECK_EQ(srv.places, 0);            /* nobody would see it */
+
+    srv_who(3, 1, "bob");
+    srv_place_of(3, 7);
+    later(600);
+    p = doc_peers(d);
+    CHECK(p != NULL && p->next == NULL);
+    if (p == NULL)
+        return;
+    CHECK_STR(p->user, "bob");
+    CHECK_EQ(p->mark, 'B');
+    CHECK_EQ(p->shown.at[0], 7);
+    CHECK_EQ(seat.lists, 1);
+    CHECK_EQ(seat.shown, 1);
+    CHECK_EQ(srv.places, 1);
+    CHECK_EQ(srv.place[0], 3);
+    /* It is not said twice; where he goes is, when he rests, and once. */
+    later(3000);
+    CHECK_EQ(srv.places, 1);
+    seat.own.at[0] = 5;
+    seat.still = 0;
+    later(3000);
+    CHECK_EQ(srv.places, 1);
+    seat.still = 5000;
+    later(20);
+    CHECK_EQ(srv.places, 2);
+    CHECK_EQ(srv.place[0], 5);
+    /* Not twice within half a second. */
+    seat.own.at[0] = 6;
+    later(20);
+    CHECK_EQ(srv.places, 2);
+    later(600);
+    CHECK_EQ(srv.places, 3);
+
+    /* Whose text comes: his cursor is behind it, and that needs no PRESENCE. */
+    srv.bob = 1;
+    other("abc", 1);
+    settle();
+    srv.bob = 0;
+    CHECK_EQ(p->at.at[0], 3);
+    srv_place_of(9, 1);                 /* nobody knows him */
+    settle();
+
+    /* A line that takes nothing gets no cursors behind what waits for it. */
+    later(3000);
+    n = srv.places;
+    takes = 0;
+    type("x");
+    later(2000);
+    waits = rems->s->c->queued;
+    CHECK(waits > 0);
+    seat.own.at[0] = 2;
+    later(2000);
+    CHECK_EQ(rems->s->c->queued, waits);
+    takes = LINE;
+    settle();
+    later(2000);
+    CHECK_EQ(srv.places, n + 1);
+    CHECK_EQ(srv.place[0], 2);
+
+    /* Another one, and the first goes. */
+    srv_who(4, 1, "amy");
+    srv_who(3, 0, NULL);
+    settle();
+    p = doc_peers(d);
+    CHECK(p != NULL && p->slot == 4 && p->next == NULL);
+    /* With the link they all go. */
+    cut();
+    settle();
+    CHECK(doc_peers(d) == NULL);
+    CHECK_EQ(doc_pres_any, 0);
+    later(4000);
+    CHECK_EQ(doc_share(d), DOC_R_SHARED);
+    CHECK_EQ(count(DOC_RT_BACK), 1);
+    srv_who(3, 1, "bob");
+    settle();
+    CHECK(doc_peers(d) != NULL);
+    CHECK_EQ(doc_rem_has(doc_path(d)), 1);
+    end();                              /* closed while somebody is there */
+    CHECK_EQ(doc_pres_any, 0);
+    doc_pres_host = NULL;
+}
+
 int main(void)
 {
     setvbuf(stdout, NULL, _IONBF, 0);
@@ -469,5 +623,6 @@ int main(void)
     GT_RUN(test_self);
     GT_RUN(test_progress);
     GT_RUN(test_power_swap);
+    GT_RUN(test_presence);
     return GT_END();
 }

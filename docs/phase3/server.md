@@ -2375,7 +2375,7 @@ A server of this version answers OPEN on an entry of a type it does not serve wi
 | `t_lkser` | The serial layer against itself over a line in memory that drops, damages, adds, repeats and reorders bytes, stops and dies by a seed: everything arrives once and in order; a dead line is seen; RESET in the middle; every single byte damaged, lost or added |
 | `t_lkauth` | BLAKE2s against the vectors of RFC 7693. A login against vectors made by a model outside the tree. A wrong password, a changed HELLO, changed flags, a false server, PASSWORD with each of its bytes changed, the login by account |
 | `t_docrem` | The remote back end against a server that the test plays message by message, over a line in memory and with a clock of its own (L6): the shelf and its files, every state of a link, a first copy in pieces that is given up, cut off, spoiled and taken up again, and a power failure before each step that writes, with and without what was not synced |
-| `t_remlost` | The same server, started again with a new epoch, set back, or without knowledge of this replica: the new copy beside the old one, its line cut, its bytes spoiled, its channel closed, the old one closed by the user; a power failure before each step until it is in its place; a checksum that differs; PROGRESS before OPENED |
+| `t_remlost` | The same server, started again with a new epoch, set back, or without knowledge of this replica: the new copy beside the old one, its line cut, its bytes spoiled, its channel closed, the old one closed by the user; a power failure before each step until it is in its place; a checksum that differs; PROGRESS before OPENED; colleagues and their cursors |
 
 ### 8.2 gusd and many clients on the host
 

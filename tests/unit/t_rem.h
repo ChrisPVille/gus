@@ -369,6 +369,7 @@ static void srv_copy(void)
     }
 }
 
+#ifdef T_REM_WHO                /* for the tests that define it */
 /* Somebody has come to the document, or gone. */
 static void srv_who(int slot, int here, const char *name)
 {
@@ -386,6 +387,7 @@ static void srv_who(int slot, int here, const char *name)
     }
     srv_send(&m, LK_WHO);
 }
+#endif
 
 static void srv_batch(const LkMsg *m)
 {
@@ -642,6 +644,8 @@ static void new_server(void)
     int i;
 
     srv.link_says = "";
+    srv.then = LK_THEN_CATCHUP;
+    srv.fork = srv.hold = 0;
     srv.silent = srv.mute = srv.status = srv.newer = srv.spoil = 0;
     srv.login = LK_LOGIN_ACCOUNT;
     srv.role = 3;

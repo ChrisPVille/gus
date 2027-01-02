@@ -490,11 +490,16 @@ def behind(leg):
     leg.start(G2_DISK=leg.store + ":" + os.path.join(leg.dir, "disk"), G2_SLOW="30")
     bots = [leg.bot("mark", leg.store, "one.gw", i, 2300, 20) for i in range(2)]
     journal = leg.doc(".one.gw.gj")
+    goes = leg.bot("keep", leg.store, "one.gw", "write", 1, 3, 3, 0, 0)
     # One after about 60 batches, one after more than 256: the save that began after 200 was
     # overtaken by these two and would be tried again later, but now somebody waits for it.
     for secs, size in (1, 4000), (3, 18500):
         leg.server.pump(20, lambda: os.path.exists(journal) and os.path.getsize(journal) > size)
         bots.append(leg.bot("keep", leg.store, "one.gw", "write", 1, secs + 1, secs + 1, 0, 0))
+    # He does not hear that somebody goes of whom he has not been told yet.
+    leg.server.pump(0.5)
+    need("PROGRESS" not in bots[3].text() and "BACK" not in bots[3].text(), "he does not wait")
+    goes.signal(signal.SIGKILL)
     leg.ended(bots)
     for secs in 1, 3:
         out = bots[2 + secs // 3].text()
@@ -562,7 +567,9 @@ def loads(leg, kind):
     agree(leg, kind, name, text[0], 2)
     agree(leg, "write", "two.gw", text[1], 1)
     waits = [int(ms) for ms in re.findall(r"others waited (\d+) ms", leg.server_text())]
-    need(max(waits) <= 500, "others waited %d ms" % max(waits))
+    # 420 ms on a quiet host. What a busy one takes from gusd counts, too; without the turns in
+    # between it is the whole load, seconds.
+    need(max(waits) <= 700, "others waited %d ms" % max(waits))
     return "others waited %d ms at most" % max(waits)
 
 
