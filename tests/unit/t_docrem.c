@@ -379,6 +379,8 @@ static void srv_msg(const LkRaw *raw)
     switch (m.kind) {
     case LK_HELLO:
         srv.hellos++;
+        /* That of the program, though nothing of Calc has run here. */
+        CHECK_EQ(m.u.hello.formula, FM_CODE_VERSION);
         if (srv.silent)
             return;
         out.u.hello_s.major = LK_MAJOR;

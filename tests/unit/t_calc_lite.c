@@ -243,7 +243,7 @@ static void t_known(void)
     ca_func_add();
 #endif
     CHECK_EQ(GUS_COUNT(funcs), 65);
-    CHECK_EQ(fm_code_version(), 50825U);
+    CHECK_EQ(fm_code_version(), FM_CODE_VERSION);
     for (i = 0; i < GUS_COUNT(funcs); i++) {
         CHECK_EQ(fm_compile(&h, &at, funcs[i].text, code, &n, NULL), GE_OK);
         CHECK_EQ(fm_source(&h, &at, code, n, text), GE_OK);

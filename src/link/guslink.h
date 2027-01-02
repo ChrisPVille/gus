@@ -110,7 +110,7 @@ typedef struct LkHelloC {
     u8 major, minor;            /* the newest it speaks */
     u8 oldest;
     u32 frame, message;
-    u32 formula;                /* fm_code_version() */
+    u32 formula;                /* FM_CODE_VERSION */
     u8 edition;                 /* LK_ED_* */
     u32 speed;                  /* of the line, bits a second / 100, or 0 */
     LkStr protections, exchanges, logins;   /* a byte each, at most 255 */
