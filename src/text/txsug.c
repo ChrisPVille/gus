@@ -170,8 +170,9 @@ static u16 free_id(const TxDoc *d)
     const TxCmts *t = table(d);
     u16 i;
 
-    if (tx_cmt_count(d) < TXC_MAX)
-        return tx_cmt_new_id(d);
+    /* In a shared document a colleague may be changing the one that is void. */
+    if (tx_cmt_count(d) < TXC_MAX || TX_IMPL(d)->granted)
+        return tx_cmt_count(d) < TXC_MAX ? tx_cmt_new_id(d) : 0;
     for (i = 0; i < t->n; i++)
         if ((t->c[i].flags & TXC_SUG) && t->c[i].from == t->c[i].to)
             return t->c[i].id;

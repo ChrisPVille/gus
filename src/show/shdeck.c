@@ -196,7 +196,7 @@ const DocType sh_doctype = {
     "show", "gs", type_create, type_load, type_save, type_destroy,
     type_complete, type_apply, tx_op_invert, type_set_rev, type_get_rev,
     &style_names, tx_op_join, &type_steps, tx_op_transform, tx_op_bare,
-    tx_doc_checksum, 0
+    tx_doc_checksum, 0, &tx_co
 };
 
 /* ================= the list of slides ================= */

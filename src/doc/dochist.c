@@ -651,6 +651,8 @@ typedef struct DocShrink {
     JrEntry v;              /* a version that goes if an operation follows, */
     u8 vdata[JR_ID];        /* or else is still the newest */
     u8 wait;                /* there is one */
+    u8 ends;                /* the journal is not used any more: after Save As the
+                             * index for undo is that of another one */
 } DocShrink;
 
 void doc_shrink_free(Doc *d)
@@ -863,6 +865,7 @@ static int slice_join(Doc *d, DocShrink *q, u16 bytes)
                 return rc;
         }
         if (q->n > 0 && e.kind == JR_OP && e.author == q->h.author &&
+            ((e.flags ^ q->h.flags) & (JRF_REMOTE | JRF_DERIVED)) == 0 &&
             q->n <= HOLD_MAX && d->type->join(q->held, &q->n, DOC_OP_MAX,
                                               e.data, e.n)) {
             q->h.rev = e.rev;
@@ -934,7 +937,8 @@ static int take_over(Doc *d, DocShrink *q)
         d->j.f = os_open(d->jpath, OS_RDWR);
         if (d->j.f < 0) {
             d->j.f = -1;            /* there is no undo any more */
-            doc_undo_clear(d);
+            if (!q->ends)
+                doc_undo_clear(d);
             return GE_IO;
         }
     }
@@ -942,7 +946,8 @@ static int take_over(Doc *d, DocShrink *q)
     if (rc != GE_OK)
         return rc;
     d->temp = d->back = 0;
-    doc_undo_shift(d, q->to, q->new_to);
+    if (!q->ends)
+        doc_undo_shift(d, q->to, q->new_to);
     /* Between the SNAPSHOT of the file and the session's start there are no
      * operations. */
     d->snap_end = d->snap_end >= q->to ? d->snap_end - q->to + q->new_to
@@ -980,7 +985,8 @@ static int slice_copy(Doc *d, DocShrink *q)
 
 int doc_shrink_due(Doc *d)
 {
-    if (!d->shrunk && (d->hist_max == 0 || d->sess_start <= d->hist_max))
+    if (!d->shrunk &&
+        (d->served || d->hist_max == 0 || d->sess_start <= d->hist_max))
         d->shrunk = 1;
     return !d->shrunk;
 }
@@ -1016,6 +1022,8 @@ void doc_prune(Doc *d)
     }
     do {
         rc = doc_shrink_slice(d, all);
+        if (d->shrink != NULL)
+            d->shrink->ends = 1;
         if (rc == GE_BUSY && d->shrink->step == SQ_JOIN &&
             doc_say(DOC_P_SHRINK, d->shrink->pos, all))
             rc = GE_CANCEL;

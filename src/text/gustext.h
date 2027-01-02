@@ -313,6 +313,9 @@ int tx_op_cmt_flags(const u8 *op, u16 n, u16 id);
 #define TX_LOST_PROP 1
 #define TX_LOST_CMT 2
 
+/* All that else belongs to co-editing (DocCo of gusdoc.h). */
+extern const struct DocCo tx_co;
+
 /* Where a position ends up after op. If text is inserted exactly at pos,
  * the result is after it when after != 0, before it otherwise. A position
  * inside a deleted range moves to the start of the range. */
@@ -428,8 +431,17 @@ int tx_cmt_near(const TxDoc *d, u32 from, u32 to, int *i, u32 *a, u32 *b);
 int tx_cmt_next(const TxDoc *d, u32 pos, int back, u32 *at);
 /* Index of comment id, or -1. */
 int tx_cmt_find(const TxDoc *d, u16 id);
-/* A number no comment has. */
+/* A number no comment has; 0: all that were granted are used up (GE_NOIDS). */
 u16 tx_cmt_new_id(const TxDoc *d);
+/* While several people change a document nobody may take a number that another
+ * one takes, so new ones come from grants only, each once (docs/phase3/
+ * transform.md, 1.8). on: from now on, and there are none yet; 0: as a document
+ * by itself, which is how each begins. */
+void tx_cmt_grant_only(TxDoc *d, int on);
+/* The n numbers from first on, which were never used, after those it has; turns
+ * tx_cmt_grant_only() on. GE_RANGE, GE_TOOBIG: it has four ranges. */
+int tx_cmt_grant(TxDoc *d, u16 first, u16 n);
+u16 tx_cmt_grant_left(const TxDoc *d);
 /* Operation that adds comment c->id or puts c in its place; with
  * c->text NULL, that removes it (its replies are not touched). */
 u16 tx_op_cmt(u8 *buf, u16 cap, const TxComment *c);

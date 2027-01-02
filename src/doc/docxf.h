@@ -21,6 +21,12 @@ typedef struct DocOps {
  * block. GE_RANGE, GE_NOMEM, or GE_TOOBIG if the list would become too long;
  * then it is as before. */
 int doc_ops_add(DocOps *l, const u8 *op, u16 n, u8 flags);
+/* The same for the bare form of a full operation; if that is empty, nothing. */
+int doc_ops_bare(DocOps *l, int (*bare)(const u8 *op, u16 n, u8 *out, u16 cap,
+                                        u16 *outlen),
+                 const u8 *op, u16 n, u8 flags);
+/* Appends a whole list. */
+int doc_ops_append(DocOps *to, const DocOps *from);
 void doc_ops_free(DocOps *l);       /* makes it empty */
 /* The record at offset off in the locked block p of a list with len bytes:
  * returns the offset of the next one, or 0 if the record is damaged. */
@@ -37,6 +43,8 @@ u16 doc_ops_at(const u8 *p, u16 len, u16 off, const u8 **op, u16 *n, u8 *flags);
  * GE_OK, or DOC_XF_REFUSE, or an error (GE_NOMEM, GE_TOOBIG, GE_FORMAT, or what
  * fn returned). Unless it is GE_OK both lists are as they were, and what note was
  * told does not count.
+ * If the operation that begins an undo step comes to nothing, the next one of the
+ * step that does not loses its DOC_JOIN.
  * Blocks: the new lists, a copy of the two operations at hand, and the work that
  * DocXf.room states for them; the last two only grow during a call. Under 1 KB for
  * a typed letter against another, 32 KB and the lists at the worst. At most three are locked at a time and two while

@@ -3,6 +3,7 @@
  * Not in caop.c, because that is loaded for every workbook. */
 #include "ca_int.h"
 #include "caop.h"
+#include "caxf.h"
 
 /* ---- cells and columns as they lie there ---- */
 
@@ -418,3 +419,171 @@ int ca_bare_apply(CaBook *b, const u8 *op, u16 n)
     mem_pfree(full);
     return rc;
 }
+
+/* ---- what else co-editing needs (DocCo) ---- */
+
+static void co_share(void *model, int on)
+{
+    ca_grant_end(model);
+    /* One is enough to take no number that is not granted. */
+    if (on)
+        (void)ca_grant(model, CA_GRANT_SHEET, 1, 0);
+}
+
+static int co_cut(const u8 *op, u16 n, int second, u8 *out, u16 cap,
+                  u16 *outlen)
+{
+    u16 look[CA_OPLOOKS], i, count = 0;
+    u8 map[CA_OPLOOKS + 1], *p;
+    CaRaw r;
+    CaRawPart c;
+    u32 key;
+
+    if (n < 3 || n > cap || !(op[0] & CO_BARE) ||
+        ((op[0] & ~CO_BARE) != CO_CELLS && (op[0] & ~CO_BARE) != CO_COLS))
+        return GE_TOOBIG;
+    ca_raw_begin(&r, op, n, look);
+    for (; ca_raw_place(&r, &key); count++)
+        ca_raw_part(&r, &c);
+    if (r.bad || count < 2)
+        return r.bad ? GE_FORMAT : GE_TOOBIG;
+    memset(map, 0, sizeof map);
+    ca_raw_begin(&r, op, n, look);
+    memcpy(out, op, r.at);
+    p = out + r.at;
+    for (i = 0; ca_raw_place(&r, &key); i++) {
+        ca_raw_part(&r, &c);
+        if ((i >= count / 2) == (second != 0))
+            p = ca_raw_put(&r, &c, ca_raw_key(&r, key, p), map);
+    }
+    *outlen = (u16)(p - out);
+    return GE_OK;
+}
+
+static int same_text(const char *s, const u8 *t, u16 n)
+{
+    return strlen(s) == n && gus_strnicmp(s, (const char *)t, n) == 0;
+}
+
+/* Two have given one name to two things, each with a number of his own: the
+ * transform cannot see that. */
+static int co_clash(void *model, const u8 *op, u16 n)
+{
+    CaBook *b = model;
+    const CaName *t;
+    const CaSheet *s;
+    u16 i;
+
+    if (op[0] == (CO_NAME | CO_BARE) && n > 5 && op[3]) {
+        for (i = 0; i < b->nnames; i++) {
+            t = ca_name(b, i);
+            if (i != gus_get16(op + 1) && t != NULL && t->set &&
+                same_text(t->name, op + 5, op[4]))
+                return GE_EXISTS;
+        }
+    } else if (op[0] == (CO_SHEET | CO_BARE) && n > 4 && op[2] != 255) {
+        for (i = 0; i < CA_SHEETS; i++) {
+            s = ca_sheet(b, (u8)i);
+            if (i != op[1] && s != NULL && same_text(s->name, op + 4, op[3]))
+                return GE_EXISTS;
+        }
+    }
+    return GE_OK;
+}
+
+/* A cell as an operation has it, as text. */
+static void cell_text(CaBook *b, const FmCell *at, u8 tag, const u8 *p, u16 n,
+                      char *was, u16 size)
+{
+    char *buf = mem_palloc(FM_SRC_MAX);
+    CaCell c;
+    u16 k = 0;
+
+    if (buf == NULL)
+        return;
+    memset(&c, 0, sizeof c);
+    c.v.type = (u8)(tag & 7);
+    c.flags = (u8)(tag & CE_CODE);
+    switch (c.v.type) {
+    case FMV_INT:
+        k = 4;
+        if (n >= k)
+            c.v.u.i = (i32)gus_get32(p);
+        break;
+    case FMV_NUM:
+        k = 8;
+        if (n >= k) {
+            c.v.u.n.hi = gus_get32(p);
+            c.v.u.n.lo = gus_get32(p + 4);
+        }
+        break;
+    case FMV_BOOL:
+    case FMV_ERR:
+        k = 1;
+        c.v.err = *p;
+        break;
+    case FMV_TEXT:
+        c.v.u.t = (const char *)p + 1;
+        c.v.len = (u16)GUS_MIN(p[0], n - 1);    /* it can have been cut */
+        k = (u16)(1 + p[0]);
+        break;
+    }
+    strcpy(buf, "=...");
+    if (!(tag & CE_CODE)) {
+        if (k <= n || c.v.type == FMV_TEXT)
+            ca_edit_text(b, at, &c, buf);
+    } else if (k + 2 <= n && k + 2 + gus_get16(p + k) <= n) {
+        c.clen = gus_get16(p + k);
+        c.code = p + k + 2;
+        ca_edit_text(b, at, &c, buf);
+    }
+    (void)gus_strlcpy(was, buf, size);
+    mem_pfree(buf);
+}
+
+static int co_lost(void *model, int what, const u8 *key, u16 klen,
+                   const u8 *value, u16 vlen, DocNote *note)
+{
+    CaBook *b = model;
+    const CaSheet *s = klen > 0 && what != CXN_NAME ? ca_sheet(b, key[0]) : NULL;
+    FmCell at;
+    u16 n;
+
+    if (s != NULL && (b->nsheets > 1 || what == CXN_SHEET_GONE))
+        (void)gus_strlcpy(note->of, s->name, sizeof note->of);
+    switch (what) {
+    case CXN_CELL:
+    case CXN_CELL_GONE:
+        if (klen < 5 || s == NULL)
+            return 0;
+        note->what = what == CXN_CELL ? DOC_LOST_VALUE : DOC_LOST_PLACE;
+        at.sheet = key[0];
+        at.row = gus_get16(key + 1);
+        at.col = key[3];
+        n = (u16)fm_col_name(at.col, note->where);
+        (void)fm_utext(at.row + 1UL, note->where + n);
+        if (vlen > 0)
+            cell_text(b, &at, key[4], value, vlen, note->was, sizeof note->was);
+        return 1;
+    case CXN_SHEET_GONE:
+        note->what = DOC_LOST_SHEET;
+        return s != NULL;
+    case CXN_NAME:
+        note->what = DOC_LOST_SET;
+        if (vlen > 2)
+            memcpy(note->where, value + 2,
+                   (u16)GUS_MIN((u16)GUS_MIN(value[1], vlen - 2), sizeof note->where - 1));
+        return 1;
+    default:
+        note->what = DOC_LOST_SET;
+        if (klen < 2)
+            return 0;
+        memcpy(note->where, key + 2, GUS_MIN((u16)(klen - 2), sizeof note->where - 1));
+        memcpy(note->was, value, GUS_MIN(vlen, sizeof note->was - 1));
+        return 1;
+    }
+}
+
+const DocCo ca_co = {
+    co_share, NULL, NULL, NULL, NULL, NULL, NULL, co_cut, co_clash, co_lost
+};

@@ -197,12 +197,16 @@ typedef struct TxCmts {     /* sorted by id */
     TxCmt c[1];             /* cap of them, and behind them 2 * cap u16, */
 } TxCmts;                   /* for tx_cmts_order */
 
+#define TX_GRANTS 4
 typedef struct TxImpl {
     char *user[TXS_MAX - TXS_USER];     /* names of the added styles */
     TxProp *prop[TX_PROPS_MAX];         /* in file order, removed ones too */
     u16 nuser, nprop;
     TxCmts *cmts;                       /* NULL: there never was one */
     u8 shared;                          /* tx_doc_share() */
+    u8 granted;                         /* tx_cmt_grant_only() */
+    u8 ngrants;
+    struct { u16 at, n; } grant[TX_GRANTS]; /* numbers for new comments */
 } TxImpl;
 #define TX_IMPL(d) ((TxImpl *)(d)->impl)
 

@@ -5,6 +5,10 @@
 
 #include "ca_rule.h"
 
+#ifndef TC_NOTE                 /* makes a note, or takes it away */
+#define TC_NOTE(at, on) ca_note_set(&ed, at, (on) ? "Look \"here\"" : NULL)
+#endif
+
 static CaEdit ed;
 static int moved;               /* change() has moved cells */
 
@@ -28,7 +32,7 @@ static void random_rule(const FmRange *r)
     at.row = r->r0;
     at.col = r->c0;
     if (kind == CR_NOTE) {
-        ca_note_set(&ed, &at, tc_rnd(3) ? "Look \"here\"" : NULL);
+        TC_NOTE(&at, tc_rnd(3));
         return;
     }
     if (kind == CR_SIFT) {

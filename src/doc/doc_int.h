@@ -15,11 +15,29 @@
 #define JR_RECOVER 5
 #define JR_WORD 6
 #define JR_POINT 7
+#define JR_SERVER 8         /* version 4: JRS_* and varints */
 
 #define JRF_JOIN 0x01
 #define JRF_UNDO 0x02
 #define JRF_REDO 0x04
 #define JRF_NOUNDO 0x08
+#define JRF_DERIVED 0x10    /* these two: version 4 */
+#define JRF_REMOTE 0x20
+
+/* What a SERVER entry begins with. */
+#define JRS_REV 1           /* rev: the operations up to the next SERVER entry are
+                             * the server's revision rev */
+#define JRS_ACK 2           /* seq rev: batch seq of ours is revision rev */
+#define JRS_SENT 3          /* seq: what we did since the last 2, 3, 4 is sent as
+                             * that */
+#define JRS_CLEAN 4         /* rev: the state here is exactly revision rev */
+#define JRS_DETACHED 5
+#define JRS_BACK 6          /* rev: the operations up to the next SERVER entry
+                             * take back what came after the last JRS_CLEAN, last
+                             * first */
+#define JRS_BATCH 7         /* client seq rev; only in the journal of a server:
+                             * the batch before it is complete */
+#define JRS_MAX 16          /* bytes of a payload */
 
 #define JR_BUF 1024         /* write buffer of one journal */
 #define JR_NAME_MAX 32      /* type name in the header, with NUL */
@@ -31,6 +49,7 @@
 typedef struct Journal {
     OsFile f;               /* -1: there is no journal */
     u32 size;               /* good bytes in the file */
+    u8 shared;              /* it is, or is to become, one of version 4 */
     u16 len;                /* bytes in buf that follow them */
     u8 unsynced;            /* written since the last os_sync */
     /* For the flush policy of doc_tick. Reading the clock costs a system
@@ -111,6 +130,13 @@ void jr_drop(Journal *j, const char *path);
 /* Makes the open file an empty journal, without a moment in which it has no
  * header, let alone does not exist: its lock goes on. */
 int jr_restart(Journal *j, const char *type, const DocLockInfo *holder);
+/* Makes it a journal of version 4, which may have entries for shared documents:
+ * nine bytes of its header change at once, on disk too. GE_VERSION: it is older
+ * than version 3. */
+int jr_share(Journal *j);
+/* Appends a SERVER entry with n numbers. */
+int jr_server(Journal *j, u32 rev, u32 time, u32 author, int what, int n, u32 a,
+              u32 b, u32 c);
 
 /* Starts reading entries at offset off, through doc_iobuf. */
 int jr_rd_open(JrReader *jr, OsFile f, u32 off, u32 limit);
@@ -241,6 +267,9 @@ struct Doc {
     u16 undo_pos;           /* steps before it can be undone, others redone */
     u16 save_pos;           /* undo_pos at the last save; POS_NONE: that
                              * state cannot be reached by undo or redo */
+    struct DocLink *link;   /* attached to a server (doclink.h), or NULL */
+    u8 served;              /* by this process (docserv.c): the journal is the
+                             * history of record, and nothing in it moves */
     /* listeners */
     struct { DocListener fn; void *ctx; } listener[DOC_LISTEN_MAX];
     u8 listeners;
@@ -342,6 +371,21 @@ void doc_drop_model(Doc *d);
 int doc_go_back(Doc *v, const Journal *j, u32 from, u32 to, int what);
 /* An operation is being applied. */
 extern u8 doc_busy;
+typedef struct DocDone {
+    u16 len;                /* of the full operation, which is in doc_opfull
+                             * until something else is done; 0: nothing had to
+                             * change */
+    u32 off;                /* where its journal entry begins */
+} DocDone;
+/* doc_apply for who knows what goes into the journal: JRF_*, the author's
+ * index, or 0 for ours. */
+int doc_apply_as(Doc *d, const u8 *op, u16 n, int jflags, int origin,
+                 u32 author, DocDone *done);
+/* Takes back all operations of [from, to) in the journal, last first, whoever
+ * made them, by performing their inverses with JRF_NOUNDO. */
+int doc_take_back(Doc *d, u32 from, u32 to);
+/* Writes an AUTHOR entry for somebody. */
+int doc_put_name(Doc *d, u32 index, const char *name);
 #define SAY_OPS 400         /* so many take the 68010 a second */
 /* Tells the user how far it is; 0: go on. doc_say_end after the last. */
 int doc_say(int what, u32 done, u32 all);

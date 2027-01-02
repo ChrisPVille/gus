@@ -244,3 +244,111 @@ u32 rec_type_checksum(void *model)
     }
     return s->err == GE_OK ? sum : 0;
 }
+
+/* ================= for co-editing ================= */
+
+static void co_share(void *model, int on)
+{
+    rec_grant_only((RecSet *)model, on);
+}
+
+/* A change that lost: of a record by its first field, of a field by its label. */
+static int co_lost(void *model, int what, const u8 *key, u16 klen,
+                   const u8 *value, u16 vlen, DocNote *note)
+{
+    const RecSet *s = (const RecSet *)model;
+    const u8 *const end = key + klen;
+    u32 id = 0, field = 0;
+    u16 i, n = 0;
+    RecNo no;
+    int k;
+
+    if (what == REC_LOST_PROP) {
+        note->what = DOC_LOST_SET;
+        memcpy(note->where, key, GUS_MIN(klen, sizeof note->where - 1));
+    } else {
+        note->what = what == REC_LOST_RECORD ? DOC_LOST_PLACE : DOC_LOST_VALUE;
+        k = gus_vget(key, end, &id);
+        if (k == 0 || gus_vget(key + k, end, &field) == 0)
+            return 0;
+        no = rec_find(s, id);
+        for (k = 0; no != REC_NONE && k < rec_field_count(s); k++)
+            if (!rec_hidden(rec_field_info(s, k)) &&
+                rec_get(s, no, k, note->of, sizeof note->of) > 0)
+                break;
+        if (field < (u32)rec_field_count(s)) {
+            if (rec_hidden(rec_field_info(s, (int)field)))
+                return 0;
+            (void)gus_strlcpy(note->where, rec_field_info(s, (int)field)->label,
+                              sizeof note->where);
+        }
+    }
+    /* As it is stored: with \n and \t. */
+    for (i = 0; i < vlen && n < sizeof note->was - 1; i++) {
+        if (value[i] == '\\' && i + 1 < vlen) {
+            i++;
+            note->was[n++] = (char)(value[i] == '\\' ? '\\' : ' ');
+        } else {
+            note->was[n++] = (char)value[i];
+        }
+    }
+    return 1;
+}
+
+/* The next line of the header that has the key of a line before it. Key in
+ * key[REC_NAME_MAX], the value of the first one in *value. */
+static int second_line(const RecSet *s, char *key, const char **value, u16 *n)
+{
+    const char *p, *v;
+    u16 k;
+
+    for (p = s->head.p; p != NULL && *p; p += *p == '\n') {
+        for (k = 0; k < REC_NAME_MAX - 1 && gus_islower((u8)p[1 + k]); k++)
+            key[k] = p[1 + k];
+        key[k] = '\0';
+        if (*p == '%' && k > 0 && (u8)p[1 + k] <= ' ' &&
+            strcmp(key, "field") != 0 && strcmp(key, "schema") != 0 &&
+            strcmp(key, "sort") != 0 && strcmp(key, "rev") != 0 &&
+            strcmp(key, "next") != 0) {
+            v = rec_head_find(s->head.p, key, n);
+            if (v != NULL && v < p) {
+                *value = v;
+                return 1;
+            }
+        }
+        while (*p && *p != '\n')
+            p++;
+    }
+    return 0;
+}
+
+/* An operation changes the first line with its key, and the one after it would
+ * count once that is gone: the first stays, the others go. */
+static int co_tidy(Doc *d)
+{
+    const RecSet *s = (const RecSet *)doc_model(d);
+    char key[REC_NAME_MAX], *value;
+    const char *v;
+    u16 n;
+    int rc = GE_OK;
+
+    while (rc == GE_OK && second_line(s, key, &v, &n)) {
+        value = (char *)mem_palloc((u16)(n + 1));
+        if (value == NULL)
+            return GE_NOMEM;
+        memcpy(value, v, n);
+        value[n] = '\0';
+        while (rc == GE_OK && rec_head_find(s->head.p, key, &n) != NULL &&
+               (rc = rec_prop_set(d, key, "", DOC_NOUNDO)) == GE_OK)
+            if (n == 0)
+                break;
+        if (rc == GE_OK)
+            rc = rec_prop_set(d, key, value, DOC_NOUNDO);
+        mem_pfree(value);
+    }
+    return rc;
+}
+
+const DocCo rec_co = {
+    co_share, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, co_lost, co_tidy
+};

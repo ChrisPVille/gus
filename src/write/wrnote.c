@@ -177,15 +177,15 @@ static int add(WrDoc *d, u16 parent, u32 from, u32 to, const char *text)
 
     wr_me(me, sizeof me);
     memset(&c, 0, sizeof c);
-    c.id = tx_cmt_new_id(d->tx);
+    c.id = tx_cmt_count(d->tx) < TXC_MAX ? tx_cmt_new_id(d->tx) : 0;
     c.parent = parent;
     c.time = os_time();
     c.from = from;
     c.to = to;
     c.author = me;
     c.text = text;
-    return done(d, tx_cmt_count(d->tx) < TXC_MAX ? apply(d, &c, &join)
-                                                 : GE_TOOBIG);
+    return done(d, c.id != 0 ? apply(d, &c, &join)
+                   : tx_cmt_count(d->tx) < TXC_MAX ? GE_NOIDS : GE_TOOBIG);
 }
 
 static int in_word(const TxStore *t, u32 pos)

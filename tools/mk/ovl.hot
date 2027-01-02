@@ -11,12 +11,14 @@
 # MODULE_w: the same for what only some entries need in Calc, such as functions of
 # formulas, decimals and formats; it is read when they come.
 
-gusdoc: doc_say perform doc_apply put_names doc_tick undo_push doc_need_journal doc_notify \
+gusdoc: doc_say perform doc_apply doc_apply_as put_names doc_tick undo_push doc_need_journal doc_notify \
 	undo_reserve doc_modified doc_journal_end doc_revision doc_read_only \
 	tick_journal undo_drop undo_entry undo_get step_range \
 	ring_alloc doc_undo_clear doc_flush doc_undo_break doc_model doc_type \
 	doc_path doc_can_undo doc_can_redo doc_idle may_work keep_state tick_point \
 	doc_progress_set doc_trouble_set
+doclink_h: doc_link_did join_last undo_put undo_put_inverse undo_room trim last_of cut_end flags_at \
+	doc_link_tick doc_link_send send_fly put_entry doc_link
 docsave: doc_saving doc_save_error
 docjrnl: jr_append put_bytes jr_write jr_sync
 wrspell: wr_spell_marks_on wr_spell_place wr_spell_reset map_pos new_line check_line map_line wr_spell_op wr_spell_marks set_marks \

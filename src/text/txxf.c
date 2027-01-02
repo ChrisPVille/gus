@@ -727,3 +727,112 @@ int tx_op_bare(const u8 *op, u16 n, u8 *out, u16 cap, u16 *outlen)
         *outlen = o.len;
     return rc;
 }
+
+/* ================= for co-editing ================= */
+
+static void co_share(void *model, int on)
+{
+    tx_doc_share((TxDoc *)model, on);
+    tx_cmt_grant_only((TxDoc *)model, on);
+}
+
+static const char *co_word(void *model, int id)
+{
+    return tx_style_name((const TxDoc *)model, id);
+}
+
+static int co_word_id(void *model, const char *name)
+{
+    return tx_style_id((TxDoc *)model, name, 1);
+}
+
+static int co_kind(void *model, u16 id)
+{
+    TxComment c;
+    const int i = tx_cmt_find((const TxDoc *)model, id);
+
+    return i >= 0 && tx_cmt_get((const TxDoc *)model, i, &c) == GE_OK ? c.flags
+                                                                      : -1;
+}
+
+/* A file does not keep a suggestion whose text is all gone, so a colleague who
+ * has loaded the document does not know it any more. An undo that brings the text
+ * back sends it whole in place of the new range. */
+static int co_whole(void *model, const u8 *op, u16 n, u8 *out, u16 cap,
+                    u16 *outlen)
+{
+    const TxDoc *d = (const TxDoc *)model;
+    TxScan s;
+    TxComp c;
+    TxComment x;
+    const u8 *at;
+    u16 len = 0;
+    int i, rc, some = 0;
+
+    *outlen = 0;
+    if (!(tx_op_kinds(op, n) & (1 << TXO_ANCHOR)))
+        return GE_OK;
+    s.p = op;
+    s.end = op + n;
+    while (at = s.p, (rc = tx_comp_next(&s, &c)) > 0) {
+        if (c.kind == TXO_ANCHOR && c.at[0] < c.at[1] &&
+            (i = tx_cmt_find(d, c.attr)) >= 0 && tx_cmt_get(d, i, &x) == GE_OK &&
+            (x.flags & TXC_SUG) && x.from == x.to) {
+            x.from = c.at[0];
+            x.to = c.at[1];
+            len = tx_op_add_cmt(out, len, cap, &x);
+            if (len == 0)
+                return GE_TOOBIG;
+            some = 1;
+            continue;
+        }
+        if ((u16)(s.p - at) > (u16)(cap - len))
+            return GE_TOOBIG;
+        memcpy(out + len, at, (u16)(s.p - at));
+        len = (u16)(len + (s.p - at));
+    }
+    if (rc == GE_OK && some)
+        *outlen = len;
+    return rc;
+}
+
+/* A range for a suggestion that is not here: it was void when the server read its
+ * file, and whoever sends this still has it. The others cannot be told what it
+ * is. */
+static int co_clash(void *model, const u8 *op, u16 n)
+{
+    TxScan s;
+    TxComp c;
+    int rc;
+
+    if (!(tx_op_kinds(op, n) & (1 << TXO_ANCHOR)))
+        return GE_OK;
+    s.p = op;
+    s.end = op + n;
+    while ((rc = tx_comp_next(&s, &c)) > 0)
+        if (c.kind == TXO_ANCHOR && c.at[0] < c.at[1] &&
+            tx_cmt_find((const TxDoc *)model, c.attr) < 0 &&
+            tx_op_cmt_flags(op, n, c.attr) < 0)
+            return GE_NOTFOUND;
+    return rc;
+}
+
+static int co_lost(void *model, int what, const u8 *key, u16 klen,
+                   const u8 *value, u16 vlen, DocNote *note)
+{
+    (void)model;
+    if (what == TX_LOST_PROP) {
+        note->what = DOC_LOST_SET;
+        klen = (u16)GUS_MIN(klen, sizeof note->where - 1);
+        memcpy(note->where, key, klen);
+    } else {
+        note->what = DOC_LOST_COMMENT;
+    }
+    memcpy(note->was, value, GUS_MIN(vlen, sizeof note->was - 1));
+    return 1;
+}
+
+const DocCo tx_co = {
+    co_share, tx_op_styles, co_word, co_word_id, co_kind, tx_op_cmt_flags,
+    co_whole, NULL, co_clash, co_lost, NULL
+};
