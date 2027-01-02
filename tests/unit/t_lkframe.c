@@ -277,7 +277,7 @@ static const char *example(int i)
         K(LK_AUTH, 0, S);
         m.u.auth.step = 2;
         some(m.u.auth.salt, 0xB1, 8);
-        m.u.auth.rounds = N(16);
+        m.u.auth.rounds = lev == LARGE ? LK_ROUNDS_MAX : N(16);
         some(m.u.auth.number, 0xA1, 8);
         return "02 00 12 02" SALT "10" NUMBER;
     case 4:
@@ -376,7 +376,7 @@ static const char *example(int i)
     case 23:
         K(LK_PASSWORD, 0, C);
         some(m.u.password.salt, 0xB1, 8);
-        m.u.password.rounds = N(16);
+        m.u.password.rounds = lev == LARGE ? LK_ROUNDS_MAX : N(16);
         some(m.u.password.stored, 0xD0, 16);
         some(m.u.password.server, 0xE0, 16);
         return "1A 00 2A 07" SALT "10" SIXTEEN
@@ -543,6 +543,15 @@ static const char *example(int i)
         K(LK_ROLE, 3, S);
         m.u.role = (u8)(lev == LARGE ? 4 : 1);
         return "3D 03 01 01";
+    case 56:
+        K(LK_ADMIN, 0, C);
+        m.u.admin.what = B(LK_ADMIN_STATUS);
+        m.u.admin.arg = T("all", 0, 300);
+        return "1B 00 06 07 01 03'all'";
+    case 57:
+        K(LK_TEXT, 0, S);
+        m.u.text = T("Links (5 of 16)", 0, 5000);
+        return "1C 00 11 07 0F'Links (5 of 16)'";
     }
     return NULL;
 #undef K
@@ -641,7 +650,7 @@ static void t_bytes(void)
         CHECK_EQ(understood(&r, side), GE_OK);
         lk_reader_close(&rd);
     }
-    CHECK_EQ(i, 56);
+    CHECK_EQ(i, 58);
 }
 
 /* Every kind in three sizes and for two sizes of frames. */
@@ -817,7 +826,7 @@ static void t_splits(void)
 
     pieces = (int)n;
     whole = read_all(n, &count);
-    CHECK_EQ(count, 56 + 4 + 1);
+    CHECK_EQ(count, 58 + 4 + 1);
     for (pieces = 1; pieces < 40; pieces += EVERY) {
         CHECK_EQ(read_all(n, &c), whole);
         CHECK_EQ(c, count);
@@ -900,6 +909,39 @@ static void t_frames(void)
     lk_reader_close(&rd);
 }
 
+/* Messages cross the CLOSE of the other side: a channel is open until both have
+ * sent one (1.6). */
+static void t_closing(void)
+{
+    int from;
+
+    for (from = C; from <= S; from++) {
+        /* This side has sent its CLOSE. What the other one had sent before it saw
+         * that comes first, a long message among it, then its CLOSE. */
+        const char *late = from == C ? "\060\003\005\001\001\000\000\000"
+                                     : "\062\003\002\001\001";
+        const u16 n = from == C ? 8 : 5;
+
+        listen_to(256);
+        CHECK_EQ(say(late, n), 1);
+        CHECK_EQ(say(from == C ? "\260\003\001a" : "\263\003\001a", 4), 0);
+        CHECK_EQ(say(from == C ? "\060\003\001b" : "\063\003\001b", 4), 1);
+        CHECK_EQ(say(from == C ? "\042\003\000" : "\042\003\001\000",
+                     (u16)(from == C ? 3 : 4)), 1);
+        lk_reader_open(&rd, 3, 0);
+        /* The number can be used again. The link is still good. */
+        CHECK_EQ(say("\004\000\001\007", 4), 1);
+        CHECK_EQ(say("\040\003\000", 3), 1);
+        lk_reader_open(&rd, 3, 1);
+        CHECK_EQ(say(late, n), 1);
+        /* Behind both it ends the link. */
+        lk_reader_open(&rd, 3, 0);
+        CHECK_EQ(say(late, n), GE_FORMAT);
+        lk_reader_close(&rd);
+        CHECK_EQ(mem_used(), 0);
+    }
+}
+
 static void t_nomem(void)
 {
     static MemH hog[300];
@@ -956,6 +998,12 @@ static void t_values(void)
     CHECK_EQ(GET(LK_WINDOW, 3, C, "\201"), GE_FORMAT);
     /* No request 0. */
     CHECK_EQ(GET(LK_NAMES_ASK, 0, C, "\000"), GE_FORMAT);
+    /* Rounds of stretching: 1,024 and one more. */
+    CHECK_EQ(GET(LK_AUTH, 0, S, "\002" "12345678\200\010" "12345678"), GE_OK);
+    CHECK_EQ(GET(LK_AUTH, 0, S, "\002" "12345678\201\010" "12345678"),
+             GE_FORMAT);
+    CHECK_EQ(GET(LK_PASSWORD, 0, C, "\001" "12345678\201\010"
+                 "0123456789abcdef0123456789abcdef"), GE_FORMAT);
     /* Texts longer than the message, by one and by far. */
     CHECK_EQ(GET(LK_BYE, 0, C, "\001\003ab"), GE_FORMAT);
     CHECK_EQ(GET(LK_BYE, 0, C, "\001\377\377\377\377\017ab"), GE_FORMAT);
@@ -1337,6 +1385,41 @@ static void t_docmsg(void)
     CHECK_EQ(x.kind, LK_CHECK);
 }
 
+/* The REMOTE of a batch: where the notes, and where all of it, no longer fit. */
+static void t_fits(void)
+{
+    u16 size, notes = 0, ops = 0;
+    int i, rc;
+
+    CHECK_EQ(lk_remote_fits(11, 0, 0, LK_MSG_MAX), 1);
+    CHECK_EQ(lk_remote_fits(65535U, 65535U, 65535U, LK_MSG_MAX), GE_TOOBIG);
+    while (lk_remote_fits(16576, 9216, notes, LK_MSG_MAX) == 1)
+        notes++;
+    CHECK_EQ(lk_remote_fits(16576, 9216, notes, LK_MSG_MAX), 0);
+    while (lk_remote_fits(ops, 9216, notes, LK_MSG_MAX) != GE_TOOBIG)
+        ops++;
+    /* What it allows can be sent with the largest numbers, and nothing that it
+     * refuses could; i 0: with notes, 1: without. */
+    for (i = 0; i < 2; i++) {
+        memset(&m, 0, sizeof m);
+        m.kind = LK_REMOTE;
+        m.channel = 3;
+        m.u.doc.rev = m.u.doc.seq = m.u.doc.first = 0xFFFFFFFFUL;
+        m.u.doc.has_first = 1;
+        raw_list(&m.u.doc.ops, out, (u16)(i == 0 ? 16576 : ops - 1), 1);
+        raw_list(&m.u.doc.names, out, 9216, 1);
+        raw_list(&m.u.doc.notes, out, (u16)(i == 0 ? notes - 1 : 0), 1);
+        rc = lk_msg_size(&m, S, &size);
+        CHECK_EQ(rc, GE_OK);
+        CHECK_EQ(size, LK_MSG_MAX);
+        if (i == 0)
+            m.u.doc.notes.len++;
+        else
+            m.u.doc.ops.len++;
+        CHECK_EQ(lk_msg_size(&m, S, &size), GE_TOOBIG);
+    }
+}
+
 /* ================= real documents ================= */
 
 #ifdef GUS_HOST
@@ -1553,6 +1636,7 @@ int main(void)
     GT_RUN(t_fields);
     GT_RUN(t_splits);
     GT_RUN(t_frames);
+    GT_RUN(t_closing);
     GT_RUN(t_nomem);
     GT_RUN(t_values);
     GT_RUN(t_entries);
@@ -1560,6 +1644,7 @@ int main(void)
     GT_RUN(t_damage);
     GT_RUN(t_random);
     GT_RUN(t_docmsg);
+    GT_RUN(t_fits);
     GT_RUN(t_common);
 #ifdef GUS_HOST
     GT_RUN(t_sizes);

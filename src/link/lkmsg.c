@@ -397,9 +397,10 @@ static int known(int kind, int from, int channel)
         return channel == 0;
     case LK_LIST: case LK_MAKE: case LK_MOVE: case LK_TRASH:
     case LK_ROLES_ASK: case LK_ROLES_SET: case LK_NAMES_ASK:
-    case LK_PASSWORD:
+    case LK_PASSWORD: case LK_ADMIN:
         return channel == 0 && client;
     case LK_ERROR: case LK_DONE: case LK_ENTRY: case LK_ROLES: case LK_NAMES:
+    case LK_TEXT:
         return channel == 0 && !client;
     case LK_CLOSE: case LK_PRESENCE: case LK_VERSION:
         return channel != 0;
@@ -475,6 +476,13 @@ static void hello_s(Io *c, LkHelloS *h)
     str(c, &h->name);
 }
 
+/* A false server could keep a client at work for ever. */
+static void rounds(Io *c, u32 *n)
+{
+    num(c, n);
+    must(c, *n <= LK_ROUNDS_MAX);
+}
+
 static void auth(Io *c, LkAuth *a, int from)
 {
     upto(c, &a->step, 1, 4);
@@ -484,7 +492,7 @@ static void auth(Io *c, LkAuth *a, int from)
         raw(c, a->number, 8);
     } else if (a->step == 2) {
         raw(c, a->salt, 8);
-        num(c, &a->rounds);
+        rounds(c, &a->rounds);
         raw(c, a->number, 8);
     } else {
         raw(c, a->proof, 16);
@@ -604,7 +612,7 @@ static void walk(Io *c, LkMsg *m, int from)
         return;
     }
     if (kind == LK_ERROR || kind == LK_DONE ||
-        (kind >= LK_LIST && kind <= LK_PASSWORD))
+        (kind >= LK_LIST && kind <= LK_TEXT))
         upto(c, &m->q, 1, 255);
     switch (kind) {
     case LK_HELLO:
@@ -674,9 +682,16 @@ static void walk(Io *c, LkMsg *m, int from)
         break;
     case LK_PASSWORD:
         raw(c, m->u.password.salt, 8);
-        num(c, &m->u.password.rounds);
+        rounds(c, &m->u.password.rounds);
         raw(c, m->u.password.stored, 16);
         raw(c, m->u.password.server, 16);
+        break;
+    case LK_ADMIN:
+        byte(c, &m->u.admin.what);
+        str(c, &m->u.admin.arg);
+        break;
+    case LK_TEXT:
+        str(c, &m->u.text);
         break;
     case LK_OPEN:
         open_doc(c, &m->u.open);
@@ -843,6 +858,17 @@ int lk_doc_get(DocMsg *d, const LkMsg *m, const char *who)
     if (rc != GE_OK)
         lk_doc_free(d);
     return rc;
+}
+
+int lk_remote_fits(u16 ops, u16 names, u16 notes, u16 most)
+{
+    /* Three numbers as long as can be (the first revision, too) and the slot. */
+    const u32 bare = (u32)(3 * 5 + 1) + (u16)gus_vlen(ops) + ops +
+                     (u16)gus_vlen(names) + names;
+
+    if (bare + (u16)gus_vlen(notes) + notes <= most)
+        return 1;
+    return bare + 1 <= most ? 0 : GE_TOOBIG;
 }
 
 void lk_doc_free(DocMsg *d)

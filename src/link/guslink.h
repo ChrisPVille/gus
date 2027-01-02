@@ -34,6 +34,7 @@
 
 #define LK_USER_MAX 16          /* name of a user or a group */
 #define LK_NAME_MAX 63          /* of a folder or a document */
+#define LK_ROUNDS_MAX 1024      /* of stretching a password (2.1) */
 #define LK_ENTRY_MAX 255        /* an entry of a folder on the line */
 
 /* ================= kinds (1.4) ================= */
@@ -47,8 +48,8 @@
 #define LK_ERROR 7
 #define LK_DONE 8
 #define LK_WINDOW 9
-#define LK_NOTIFY 10            /* no layout yet, as ADMIN and TEXT: */
-#define LK_LIST 16              /* lk_msg_get() gives GE_UNSUPPORTED */
+#define LK_NOTIFY 10            /* no layout yet: GE_UNSUPPORTED */
+#define LK_LIST 16
 #define LK_ENTRY 17
 #define LK_MAKE 18
 #define LK_MOVE 19
@@ -135,7 +136,7 @@ typedef struct LkAuth {
     LkStr name;                 /* 1 */
     u8 number[8];               /* 1, 2: Nc, Ns */
     u8 salt[8];                 /* 2 */
-    u32 rounds;                 /* 2: n. Nobody has checked it */
+    u32 rounds;                 /* 2: n, at most LK_ROUNDS_MAX */
     u8 proof[16];               /* 3, 4 */
     u8 flags;                   /* 4: LK_AUTH_* */
 } LkAuth;
@@ -187,7 +188,7 @@ typedef struct LkDoc {
 
 typedef struct LkMsg {
     u8 kind, channel;
-    u8 q;                       /* ERROR, DONE, and 16 to 26: 1 to 255 */
+    u8 q;                       /* ERROR, DONE, and 16 to 28: 1 to 255 */
     union {
         LkHelloC hello;         /* HELLO of a client */
         LkHelloS hello_s;       /* HELLO of a server */
@@ -203,6 +204,8 @@ typedef struct LkMsg {
         struct { u32 entry; u8 what; } trash;   /* LK_TRASH_* */
         /* ROLES_ASK: entry only. ROLES_SET: LK_R_GROUP, role 0 to 4. */
         struct { u32 entry; u8 flags, role; LkStr name; } roles;
+        struct { u8 what; LkStr arg; } admin;   /* LK_ADMIN_* */
+        LkStr text;             /* TEXT: lines */
         LkStr items;            /* ENTRY, ROLES, NAMES: see below */
         LkPassword password;
         LkOpen open;
@@ -221,6 +224,10 @@ typedef struct LkMsg {
     } u;
 } LkMsg;
 #define LK_MAKE_FOLDER 1
+#define LK_ADMIN_STATUS 1       /* the answer is TEXT, then DONE */
+#define LK_ADMIN_PAUSE 2
+#define LK_ADMIN_GO_ON 3
+#define LK_ADMIN_STOP 4
 #define LK_TRASH_IN 1
 #define LK_TRASH_BACK 2
 #define LK_TRASH_GONE 3
@@ -303,6 +310,10 @@ void lk_doc_put(LkMsg *m, const DocMsg *d, int channel, int slot);
  * GE_NOMEM: nothing is to be given back. */
 int lk_doc_get(DocMsg *d, const LkMsg *m, const char *who);
 void lk_doc_free(DocMsg *d);
+/* Whether a REMOTE with lists of so many bytes fits a message of at most `most`
+ * bytes, whatever its numbers are (1.7): 1, or 0 if it does without the notes, or
+ * GE_TOOBIG. The server asks before it applies a batch, and for each REMOTE. */
+int lk_remote_fits(u16 ops, u16 names, u16 notes, u16 most);
 
 /* ================= frames (1.2) ================= */
 
@@ -332,7 +343,8 @@ typedef struct LkReader {
 void lk_reader_init(LkReader *r, u8 *buf, u16 cap);
 /* What the two HELLOs have settled; GE_RANGE if it cannot be. */
 int lk_reader_limits(LkReader *r, u32 frame, u32 message);
-/* Frames on a channel that is not open end the link, but for OPEN. */
+/* Frames on a channel that is not open end the link, but for OPEN. It is open until
+ * both sides have sent CLOSE (1.6): what was on its way still comes. */
 void lk_reader_open(LkReader *r, int channel, int on);
 /* Takes up to n bytes that came; *used says how many: give the rest again.
  * 1: a message is complete. It lies in the reader until the next call.
