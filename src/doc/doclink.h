@@ -63,7 +63,8 @@ typedef struct DocMsg {
 /* And these end it: the link is dead, DocLink.lost says why, and the document has
  * to be fetched anew from the server. Work that the server does not have is in the
  * journal. */
-#define DOC_L_BROKEN 5      /* no memory or a full disk at the wrong moment */
+#define DOC_L_BROKEN 5      /* no memory or a full disk at the wrong moment,
+                             * or a batch that cannot be applied */
 #define DOC_L_DIVERGED 6    /* the checksum is another */
 #define DOC_L_STALE 7       /* the server does not have any more what has come
                              * since he was there; name: where his version is, or
@@ -190,6 +191,7 @@ typedef struct DocLink {
                              * in no list; 0: all are */
     u16 most, most_ops;     /* instead of DOC_OWN_MAX and DOC_OWN_OPS after some
                              * were read from there; 0 */
+    u32 bad_rev;            /* this batch could not be applied, once; 0 */
     u8 away;                /* ours was made without a line, in part at least */
     const char *copy;       /* while the user is told: DocTold.name */
     struct DocMerge *merge; /* docmerge.c: while the state is DOC_S_MERGE */

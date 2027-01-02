@@ -621,8 +621,16 @@ static int remote(Doc *d, const DocMsg *m)
     }
     doc_ops_free(&x);
     doc_ops_free(&f.notes);
-    if (rc != GE_OK && l->state != DOC_S_LOST)
-        give_up(d, rc, m->who, 0);
+    if (rc == GE_OK || l->state == DOC_S_LOST)
+        return GE_OK;
+    /* With nothing of ours to take back it would fail for ever, and be asked for again
+     * each time: this copy is not what the server has. */
+    if (l->bad_rev == m->rev && l->buf.n + l->fly.n == 0) {
+        doc_link_fail(d, DOC_L_BROKEN);
+        return GE_OK;
+    }
+    l->bad_rev = m->rev;
+    give_up(d, rc, m->who, 0);
     return GE_OK;
 }
 

@@ -2538,7 +2538,7 @@ and `make fuzz` must pass after A1, A2, A4 and A5.
 | "On a serial line ... a framing layer adds sequence numbers, a CRC-16 and retransmission" | So built, as a layer under the same frames, with escaping (1.3) |
 | "Clients keep acknowledged batches until a CHECK confirms them on disk, and resend them after a restart" | Not built. Epochs and a copy put aside (4.5). Question 1 |
 | "The journal is appended at once and forced to disk every second" | The server writes at once and forces after 5 s (the local back end departs the same way already, `gj.md`) |
-| "Divergence found by CHECK: the client discards its copy, reloads the snapshot and reapplies its pending batch" | The copy is not discarded but put aside as a document, and the shared one fetched anew (5.6); `doclink.c` as built goes to `LOST` there |
+| "Divergence found by CHECK: the client discards its copy, reloads the snapshot and reapplies its pending batch" | The copy is not discarded but put aside as a document, and the shared one fetched anew (5.6); `doclink.c` as built goes to `LOST` there, and also when the same batch could not be applied two times running with nothing of the client's own pending (it would be asked for again without end) |
 | "A snapshot is written when idle, at close and every 1,000 batches" | When quiet for 30 s, at close, after 200 batches and before a first copy if the save is more than 256 revisions old (4.4) |
 | "PRESENCE: cursor, selection and viewport" | Cursor and selection. The viewport belongs to follow mode (SY-18), which is outside Phase 3; the message can take more numbers |
 | "OPEN, CLOSE: attach to a document or service channel, stating the last revision held" | And the replica number, the epoch and the last batch number |

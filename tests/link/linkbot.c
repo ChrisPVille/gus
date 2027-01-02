@@ -186,10 +186,39 @@ static void post(int b, LkMsg *m)
         raw(b, p, (u16)(bots[b].half ? n / 2 : n));
 }
 
+/* Messages that go to and fro and no time passes: one is the cause of the next, for ever.
+ * The last ones are told. */
+static void endless(int b, const DocMsg *d)
+{
+    static struct { u8 b, kind; int why; u32 rev, seq, most; } last[12];
+    static u32 at, n;
+    const u32 now = os_ticks();
+    int i;
+
+    if (now != at)
+        n = 0;
+    at = now;
+    i = (int)(n++ % 12);
+    last[i].b = (u8)b;
+    last[i].kind = d->kind;
+    last[i].why = d->why;
+    last[i].rev = d->rev;
+    last[i].seq = d->seq;
+    last[i].most = d->most;
+    if (n != 60000UL)
+        return;
+    for (i = 0; i < 12; i++)
+        printf("ENDLESS %s message %d revision %lu batch %lu why %d most %lu\n",
+               xf_name[last[i].b], last[i].kind, (unsigned long)last[i].rev,
+               (unsigned long)last[i].seq, last[i].why, (unsigned long)last[i].most);
+    fail("messages without end", b, d->kind);
+}
+
 static void post_doc(int b, const DocMsg *d)
 {
     LkMsg m;
 
+    endless(b, d);
     lk_doc_put(&m, d, 1, LK_NOBODY);
     bots[b].answer = 0;
     post(b, &m);
@@ -224,6 +253,7 @@ static void doc_came(int b, const LkMsg *m)
         fail("no memory for a message", b, m->kind);
         return;
     }
+    endless(b, &d);
     if (d.kind == DOC_M_CHECK) {
         t->check_rev = d.rev;
         t->check_sum = d.sum;
@@ -539,7 +569,7 @@ static int attach(int b, u32 no, int flags, u32 replica, u32 rev, u32 seq,
                   const char *file)
 {
     Bot *t = &bots[b];
-    const u32 had = t->openeds;
+    const u32 had = t->openeds, shut = t->shuts;
     LkMsg m;
 
     memset(&m, 0, sizeof m);
@@ -567,11 +597,14 @@ static int attach(int b, u32 no, int flags, u32 replica, u32 rev, u32 seq,
     if (t->opened.status != 0)
         return LK_RC(t->opened.status);
     if (t->opened.then != LK_THEN_CATCHUP && t->pass != 2)
-        while (!t->whole && waits(b))
+        while (!t->whole && t->shuts == shut && waits(b))
             ;
     if (t->copy >= 0)
         os_close(t->copy);
     t->copy = -1;
+    /* He gave the document up before all of it had come. */
+    if (t->opened.then != LK_THEN_CATCHUP && t->pass != 2 && !t->whole && t->net >= 0)
+        return t->shuts != shut && t->shut != 0 ? LK_RC(t->shut) : GE_IO;
     return t->net >= 0 ? GE_OK : t->bye ? t->bye : GE_EOF;
 }
 

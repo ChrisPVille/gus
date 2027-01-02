@@ -482,6 +482,31 @@ static void t_check(void)
     xf_close();
 }
 
+/* A batch that his copy cannot take is not asked for again and again. */
+static void t_never(void)
+{
+    int i;
+
+    start(2);
+    CHECK_EQ(put(0, 0, "abc", 0), GE_OK);
+    settle("abc");
+    CHECK_EQ(tx_delete(((TxDoc *)doc_model(doc(1)))->text, 0, 3), GE_OK);
+    CHECK_EQ(put(0, 3, "d", 0), GE_OK);
+    xf_expect = 1;
+    for (i = 0; i < 20; i++) {
+        xf_send(0);
+        server();
+        client(0);
+        client(1);
+    }
+    xf_expect = 0;
+    CHECK_EQ(doc_link(doc(0))->state, DOC_S_SYNCED);
+    CHECK_EQ(doc_link(doc(1))->state, DOC_S_LOST);
+    CHECK_EQ(xf_c[1].told[DOC_L_BROKEN], 1);
+    settle("abcd");
+    xf_close();
+}
+
 #ifdef GUS_HOST
 #define HEAP 1000000UL
 #define FULL 40
@@ -1007,6 +1032,7 @@ int main(void)
     GT_RUN(t_styles);
     GT_RUN(t_looked);
     GT_RUN(t_check);
+    GT_RUN(t_never);
     GT_RUN(t_full);
     GT_RUN(t_alone);
     GT_RUN(t_notes);
