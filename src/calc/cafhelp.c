@@ -96,20 +96,35 @@ static int after_sign(int c)
            (c >= ';' && c <= '>') || c == '^' || c == '&' || c == ' ';
 }
 
-/* The edition for DOS has not all of them. */
-static int is_there(int i)
+/* Line 0, marked with #LITE! if the function is not in this edition. */
+static void head_of(int i, char *to)
 {
-    char buf[WIDE + 1];
-    u16 n = (u16)(strchr(line_of(i, 0, buf), '(') - buf);
+    const u16 n = (u16)(strchr(line_of(i, 0, to), '(') - to);
+    const u16 k = (u16)strlen(to);
 
-    return fm_func_find(buf, n) >= 0 || (n == 2 && buf[0] == 'I' && buf[1] == 'F');
+    if (fm_func_lacks(to, n))
+        gus_strlcpy(to + k, tui_str(STR_CA_LITE_MARK), (u16)(WIDE + 1 - k));
+}
+
+/* Line 1: what it does, or that this edition has not got it. */
+static void does_of(int i, char *to)
+{
+    char name[WIDE + 1];
+    const u16 n = (u16)(strchr(line_of(i, 0, name), '(') - name);
+
+    if (fm_func_lacks(name, n)) {
+        name[n] = 0;
+        gus_fmt(to, WIDE + 1, tui_str(STR_CA_LITE), name);
+    } else {
+        (void)line_of(i, 1, to);
+    }
 }
 
 static int function_of(const char *word, u16 n)
 {
     const int i = search(word, n);
 
-    return i < FUNCS && compare(i, word, n, 1) == 0 && is_there(i) ? i : -1;
+    return i < FUNCS && compare(i, word, n, 1) == 0 ? i : -1;
 }
 
 /* ================= where the cursor is ================= */
@@ -216,7 +231,7 @@ static void argument_text(int i, int arg, const char *line, u16 m0, u16 m1, char
     u16 n = (u16)(m1 - m0);
 
     if (arg < 0) {
-        (void)line_of(i, 1, to);
+        does_of(i, to);
         return;
     }
     memcpy(to, line + m0, n);
@@ -290,7 +305,10 @@ static void item_text(CaWin *w, u16 item, char *to, int line)
 
     *to = 0;
     if (!(item & (IS_NAME | IS_SHEET))) {
-        (void)line_of(item, line, to);
+        if (line == 0)
+            head_of(item, to);
+        else
+            does_of(item, to);
     } else if (item & IS_NAME) {
         if (line == 0)
             gus_strlcpy(to, ca_name(w->d->b, id)->name, WIDE + 1);
@@ -338,8 +356,7 @@ static u8 offers(CaWin *w, const char *word, u16 n, u16 *item)
     for (i = (u16)search(word, n); i < FUNCS && k < ITEMS; i++) {
         if (compare(i, word, n, 0) != 0)
             break;
-        if (is_there(i))
-            item[k++] = i;
+        item[k++] = i;
     }
     for (i = 0; i < b->nnames && k < ITEMS; i++) {
         name = ca_name(b, i);
@@ -386,7 +403,7 @@ static void show_arguments(CaWin *w, const Place *p)
     h->n = 0;
     h->fn = (u8)p->fn;
     h->arg = p->arg;
-    (void)line_of(p->fn, 0, h->line[0]);
+    head_of(p->fn, h->line[0]);
     h->m0 = h->m1 = 0;
     k = argument(p->arg, h->line[0], &h->m0, &h->m1);
     argument_text(p->fn, k, h->line[0], h->m0, h->m1, h->line[1]);
@@ -509,7 +526,7 @@ void ca_fhelp_say(CaWin *w)
     find_place(w, &p);
     if (p.fn < 0)
         return;
-    (void)line_of(p.fn, 0, line);
+    head_of(p.fn, line);
     k = argument(p.arg, line, &m0, &m1);
     argument_text(p.fn, k, line, m0, m1, text);
     tui_say(line);

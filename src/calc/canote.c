@@ -24,6 +24,25 @@ void ca_when(char *buf, u16 size, u32 time)
 
 /* ================= the status line ================= */
 
+/* Why a cell shows #LITE!: the function that GUS-Lite has not, in its formula or in
+ * that of a cell it refers to. 0: it does not. */
+static int lacks(CaBook *b, const FmCell *at, char *buf, u16 size)
+{
+    const char *name = NULL;
+    CaCell c;
+
+    if (!ca_st_read(&ca_sheet(b, at->sheet)->st, at->row, at->col, &c) ||
+        c.v.type != FMV_ERR || c.v.err != FME_LITE)
+        return 0;
+    if ((c.flags & CE_FORMULA) && !ca_secret(b, at))
+        name = fm_code_lacks(c.code, c.clen);
+    if (name != NULL)
+        gus_fmt(buf, size, tui_str(STR_CA_LITE), name);
+    else
+        gus_strlcpy(buf, tui_str(STR_CA_LITE_FROM), size);
+    return 1;
+}
+
 void ca_hint(CaWin *w)
 {
     CaBook *b = w->d->b;
@@ -31,12 +50,20 @@ void ca_hint(CaWin *w)
     char text[80], who[24], all[120];
     FmCell at;
     u32 here;
+    int lite;
 
     ca_cell_at(w, &at);
     here = ((u32)at.sheet << 24 | (u32)at.row << 8 | at.col) + 1;
+    lite = lacks(b, &at, all, sizeof all);
+    if (lite)
+        here |= 0x80000000UL;           /* it can become so under the cursor */
     if (here == w->seen)
         return;
     w->seen = here;
+    if (lite) {
+        tui_status_note(all);
+        return;
+    }
     q = ca_rule_at(b, CR_NOTE, &at);
     if (q != NULL) {
         (void)ca_word(q->text, "by", who, sizeof who);

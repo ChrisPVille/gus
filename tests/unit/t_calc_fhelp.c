@@ -99,7 +99,7 @@ static void t_list(void)
     CHECK(w->fhelp != NULL);
     CHECK(tui_win_active() == w->win);          /* it never has the keys */
     CHECK(shown("PI()") && shown("PMT(rate, periods, present, [future], [type])"));
-    CHECK(shown("PERCENTILE(range, part)") || !shown("PERCENTRANK"));
+    CHECK(shown("PERCENTILE(range, part)"));    /* GUS-Lite marks it */
     cw_type("m");
     CHECK(!shown("PI()") && shown("PMT("));
     CHECK(shown("The payment for each period of a loan"));

@@ -403,13 +403,8 @@ called **fix-ups** below.
 
    Found (step 6): the code is the same bytes on the host, on DOS and on
    CMMC-68, whatever the size of an int, the order of bytes or the FPU
-   (`t_code_bytes` in `tests/unit/t_calc_ops.c`) **within one edition**. The
-   Lite edition has another version of the code, because it has fewer
-   functions: the numbers of the second table of functions (`fmmore.c`) are
-   places in that table. By the rule above a Lite client therefore opens every
-   workbook of a Full server read-only. What differs, what it costs to change
-   and what becomes unreadable then is in 1.6.4; the decision is the owner's
-   (section 10, question 12).
+   (`t_code_bytes` in `tests/unit/t_calc_ops.c`), and since 0.3.0 in both
+   editions: one version, 50825 (1.6.4, and question 12 of section 10).
 
 #### 1.6.3 Every pair
 
@@ -534,65 +529,39 @@ Notes and charts
 are left out: the cells of a chart are on its own sheet, and a `!` in a note or a
 title is text.
 
-**Formula code of the Lite edition (question 12).** What is now:
+**Formula code of the Lite edition (question 12, decided and built).** Both
+editions have one numbering of the functions and one `fm_code_version()`,
+50825, that of Full 0.2.0:
 
-| Functions | Table | Number in Full | Number in Lite |
-|---|---|---|---|
-| The first 126 | `builtin[]` in `src/form/fmfunc.c`, no `#if` | 0 to 125 | the same |
-| `IF` | `fm_if_def` | `FN_IF` | the same |
-| ACOSH to SLOPE, 55 functions | `more[]` in `src/form/fmmore.c`, within `#ifdef GUS_FULL` | 126 to 180 | none |
-| SUBTOTAL | `more[]`, outside of the `#ifdef` | 181 | **126** |
-| SUMIFS to YEARFRAC, 8 functions | `more[]`, within `#ifdef GUS_FULL` | 182 to 189 | none |
-| SPARK | `src/calc/cafunc.c`, which is in `FULLONLY` of `tools/mk/full.mk`; `ca_func_add()` | 190 | none |
+| Functions | Table | Number |
+|---|---|---|
+| The first 126 | `builtin[]` in `src/form/fmfunc.c` | 0 to 125 |
+| `IF` | `fm_if_def` | `FN_IF` |
+| ACOSH to YEARFRAC, 64 functions | `more[]` in `src/form/fmmore.c` | 126 to 189 |
+| SPARK | Full: `src/calc/cafunc.c`, `ca_func_add()`. Lite: the last row of `more[]` | 190 |
 
-- So one number differs, that of SUBTOTAL, because the number is
-  `MORE_FIRST` plus the place in a table that is shorter in Lite. The other 64
-  functions have no number in Lite: their name is compiled as `OP_BADFUNC`.
-- `fm_code_version()` is a checksum of `CODE_VERSION` and all names in the
-  tables: 50825 in Full, 35997 in Lite. Both are the same in 0.2.0-alpha1,
-  0.2.0-alpha2 and now. Even with one number for SUBTOTAL the versions would
-  differ.
+- Lite has the rows of all functions: name, counts, flags. Of `more[]` it has
+  only the function SUBTOTAL. The others, 64 with SPARK, have no C function
+  (`FmFuncDef.fn` is NULL) and give an error of their own, `#LITE!`, without a
+  look at their arguments. So an operation with such a formula is compiled,
+  applied, transformed, shown and sent by Lite as by Full.
+- The version is a checksum of all names in their order: a new function, or
+  another order, changes it in both editions at once.
+- Values are not in operations (a formula that arrives is calculated), so
+  `#LITE!` never goes to a Full replica as a result. In a file it can:
+  `%check N #LITE!` (`gc.md`) makes Full calculate all.
+- The name table is in the overlay section of `fmmore`; nothing of it is
+  resident.
 
-What one version for both costs. Recommended: Lite keeps the whole rows of
-`more[]`, and those it does not have give `#NAME?` in place of a call.
+What became unreadable, because Lite 0.2.0 had another version (35997):
 
-- On DOS 63 rows of 17 bytes, 1,071 bytes, in the overlay section of `fmmore`,
-  nothing resident; and a row for SPARK in a file that Lite has. The names
-  are needed in any case: a Lite replica that gets `OP_FUNC 127` from a colleague
-  has to show and save `ADDRESS(...)`. The counts and flags are needed to
-  compile such a formula as Full does.
-- Small changes in `fmmore.c` (a function "not in this edition"), in
-  `fmeval.c` (the error) and in the list of functions in the help, which must
-  not offer them.
-- The numbers and the checksum of Full stay as they are. Those of Lite become
-  those of Full: 50825.
-- Only `MORE_FIRST` 181 for Lite would cost nothing and is not enough: the code
-  would still have functions that Lite can neither name nor save.
-- It also repairs something: code of Lite with `OP_BADFUNC` for ADDRESS would stay
-  `#NAME?` on a Full replica. With the rows it is `OP_FUNC 127` on both.
-
-What becomes unreadable, if Lite changes from 35997 to 50825:
-
-| What | After the change |
+| What | Now |
 |---|---|
-| A saved `.gc` of Lite 0.2.0 | Nothing is lost. `%code` is another, so its compiled groups are not used and the formulas are compiled from their text (`gc.md`; 61,000 to 140,000 cycles each on the CMMC-68), once, until the next save. The same happens today whenever Full opens a file of Lite, or Lite one of Full |
-| The journal of Lite 0.2.0, work that was not saved when the program or the machine stopped | Lost for the document: each CELLS has the version, also one without a formula, and `apply` gives `GE_VERSION`. The replay stops at the first one. The workbook opens as it was saved, with what came before that entry, and the journal is kept aside under another name, with the message for that |
+| A saved `.gc` of Lite 0.2.0 | Nothing is lost. `%code` is another, so its compiled groups are not used and the formulas are compiled from their text, once, until the next save |
+| The journal of Lite 0.2.0, work that was not saved when the program or the machine stopped | Lost for the document: each CELLS has the version, also one without a formula, and `apply` gives `GE_VERSION`. The replay stops at the first one. The workbook opens as it was saved, with what came before that entry; the user is told that another version of GUS made the changes, and the journal is kept aside under another name |
 | A save of Lite 0.2.0 that was interrupted between its two stages (DR-18) | The same: the file as it was before that save |
-| Earlier versions (History, only in Full) across entries that Lite 0.2.0 wrote | Cannot be shown. Full cannot show them today either |
-| Undo | Not affected: it does not reach back past the opening of the document |
+| Earlier versions (History, only in Full) across entries that Lite 0.2.0 wrote | Cannot be shown |
 | Files and journals of Full 0.2.0, on the host and on CMMC-68 | Nothing changes |
-| Texts, slides, record files and notes of both editions | Nothing changes: they hold no compiled formulas |
-
-So what is lost is unsaved work of a workbook on DOS, if the program stopped
-without saving under 0.2.0 and a later version is installed before the workbook
-was opened again. The release notes of 0.2.0-alpha2 asked for the same care
-("save and close all documents before upgrading"). If that is not good
-enough, `apply` can take version 35997 and read number 126 as 181: a
-walk through the code of each cell in `caop` and, in the journal, no other change.
-A guess: 100 to 200 bytes of overlay code.
-
-The change has to be made before the first release that shares workbooks: after
-that the versions are on the wire.
 
 ### 1.7 Record set
 
@@ -1790,7 +1759,7 @@ came for this document" and "the server got this batch".
 | 9 | Replicas may hold properties, and records without a sort, in different order, so two clients' saved files of one document can differ in the order of header lines or records | Accept, and have views of a shared record set always order by id where nothing else decides. Say so in `grf.md` |
 | 10 | Messages of section 4: the loser is told in the status line and the lost value is kept in a list of 32 | Accept; the wording is the owner's |
 | 11 | The server refuses to transform a batch that is more than 256 batches behind and makes the client merge instead | Accept. It keeps a server on a CMMC-68 from doing one slow client's work while four others wait. The number is a starting value |
-| 12 | The Lite edition compiles formulas to another version of the code than Full (1.6.2, point 4). With the rule of question 8 a Lite client can only read the workbooks of a Full server. Leave it so, or give the functions fixed numbers and both editions one version, with unknown functions evaluated as `#NAME?` in Lite? | Fixed numbers, before the first release with shared workbooks. Lite gets the rows of all functions, about 1,100 bytes of overlay code, and nothing changes for Full. Unsaved work on a workbook that Lite 0.2.0 left in a journal after a crash is not recovered by the new version (the saved file is read as ever). Details in 1.6.4. Otherwise DOS machines cannot take part in Calc |
+| 12 | The Lite edition compiled formulas to another version of the code than Full | Settled by the owner: one numbering of the functions and one version for both editions. Lite knows the names of all functions; those it does not have give `#LITE!` (1.6.4) |
 | 13 | A client sends at most every 100 ms (`DOC_SEND_MS`). A server on a CMMC-68 beside four sessions orders about 8 batches a second (5.1), and one who types without a pause makes up to 5 | Let the server say how often: 100 ms on a fast one, 300 to 500 ms on a CMMC-68 with more than two people in a document. The letters in between join into one batch, which costs hardly more than one letter; others see them half a second later |
 
 ### Owner's answers (2027-01-01)
@@ -1838,7 +1807,6 @@ only the error that leads to it.
 Not tested: a query and the sheet that a link to a file adds (`calink.c`), and
 names that come back with an earlier version (`cahist.c`).
 
-Not settled here, and named where they come up: formula code of the Lite
-edition (1.6.4, question 12); the ICD-10 messages for grants, notes, NAK,
+Not settled here, and named where they come up: the ICD-10 messages for grants, notes, NAK,
 STALE, named versions and a catch-up made by the map, which this design needs
 but does not lay out.

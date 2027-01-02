@@ -1474,15 +1474,16 @@ static void hint(void)
 static int idle(TuiWin *win)
 {
     CaWin *w = tui_win_data(win);
+    CaBook *const b = w->d->b;
 
-    if (!tui_background() && ca_calc_needed(w->d->b))
+    if (!tui_background() && ca_calc_needed(b))
         tui_idle_in(0);             /* the user waits for the values */
     if (w->due == 2) {              /* sheets, rows or columns differ */
         w->due = 1;
         if (sheet_of(w) == NULL) {
             if (w->mode != CM_READY)
                 ca_line_cancel(w);
-            ca_sheet_to(w, w->d->b->order[0]);
+            ca_sheet_to(w, b->order[0]);
         } else {
             read_freeze(w);
             all_bad(w);
@@ -1494,10 +1495,10 @@ static int idle(TuiWin *win)
         ca_line_fill(w);
         ca_paint_line(w, 0);
         bars(w);
-        if (w->d->b->rules != NULL && tui_win_active() == win)
+        if ((b->rules != NULL || b->lite) && tui_win_active() == win)
             ca_hint(w);
     }
-    if (w->cond_due && !ca_calc_needed(w->d->b))
+    if (w->cond_due && !ca_calc_needed(b))
         rules_due(w);
     if ((w->due | w->fh_due) && tui_win_active() == win) {
         /* Its code is in an overlay: only for a formula, or to close it. */
@@ -1511,7 +1512,7 @@ static int idle(TuiWin *win)
         }
         w->due = 0;
     }
-    if (w->sum_due && tui_quiet() && !ca_calc_needed(w->d->b)) {
+    if (w->sum_due && tui_quiet() && !ca_calc_needed(b)) {
         w->sum_due = 0;
         if (tui_win_active() == win)
             ca_stat_show(w, 1);

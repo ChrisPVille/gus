@@ -265,6 +265,7 @@ typedef struct DocOpenInfo {
     u8 recovered;           /* a journal was replayed (crash recovery) */
     u8 journal_dropped;     /* a journal did not match the file and was
                              * set aside */
+#define DOC_DROPPED_OLD 2   /* or another version of the program wrote it */
     u8 completed;           /* the last session ended before the file held what
                              * it had saved; it has been restored to that, and
                              * recovered_ops changes came after it */

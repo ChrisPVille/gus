@@ -305,6 +305,8 @@ int ca_csv_save(CaBook *b, u8 sheet, const FmRange *range, IoWr *w, int sep,
         for (; col < at.col; col++)
             io_putc(w, sep);
         (void)ca_st_value(&s->st, row, col, &c);
+        if (c.v.type == FMV_ERR && c.v.err == FME_LITE)
+            c.v.err = FME_NAME;         /* other programs do not know #LITE! */
         n = ca_show(b, s, col, &c, 0, field, FM_TEXT_MAX + 1, &align);
         put_field(w, field, n, sep,
                   c.v.type == FMV_TEXT && n > 0 && ca_misread(b, field));

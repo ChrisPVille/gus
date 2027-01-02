@@ -321,7 +321,9 @@ static void end_group(struct CaOut *o, Save *s, IoWr *w)
     n = (u16)(data - o->data);
     /* The checksum is fast from even addresses on. In a buffer of the reader
      * a byte is at one if it is at an even place of the file. */
-    memcpy(head, "%m ", 3);
+    head[0] = '%';
+    head[1] = 'm';
+    head[2] = ' ';
     h = put_word(head + 3, (u16)(n + o->nline));
     h = put_word(h, n);
     gus_sum_begin(&sum);
@@ -486,6 +488,10 @@ static int one_part(CaBook *b, Save *s, IoWr *w, u16 most)
         if (s->place == b->nsheets) {
             if (s->good && (s->now || (b->keep && !b->keep->lost))) {
                 io_printf(w, "%%check %u", (unsigned)CA_CHECK(s->sum));
+                if (b->lite) {
+                    io_putc(w, ' ');
+                    io_puts(w, fm_err_text(FME_LITE));
+                }
                 io_puts(w, eol);
             }
             s->stage = S_DONE;

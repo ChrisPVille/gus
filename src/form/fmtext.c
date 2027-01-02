@@ -1,8 +1,9 @@
 /* fmtext.c -- code back to text. */
 #include "form_int.h"
 
-static const char *const err_names[FME_COUNT_] = {
-    "", "#DIV/0!", "#VALUE!", "#REF!", "#NAME?", "#NUM!", "#N/A", "#CIRC!"
+static const char err_names[FME_COUNT_][8] = {
+    "", "#DIV/0!", "#VALUE!", "#REF!", "#NAME?", "#NUM!", "#N/A", "#CIRC!",
+    "#LITE!"
 };
 
 const char *fm_err_text(int err)

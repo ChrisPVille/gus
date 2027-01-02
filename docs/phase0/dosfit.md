@@ -240,7 +240,7 @@ left out, the link stops and names both.
 
 The other files of the list (RTF, TeX, troff, WK1, SYLK, dBase, sc) were not in
 GUS.EXE before. The rest of the saving is code in shared files, vectors and
-stubs. A workbook with functions that DOS lacks shows #NAME? there and keeps its
+stubs. A workbook with functions that DOS lacks shows #LITE! there and keeps its
 formulas when it is saved.
 
 ### Loads

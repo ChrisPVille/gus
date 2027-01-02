@@ -8,3 +8,4 @@ Phase 3 (the workgroup server and co-editing) is being built here. Its plan is [
 
 - The scripted tests hold the program's clock and no longer wait for time to pass. Nothing in the program changed with it.
 - In gate G2 a power-cut leg that tried no cut fails.
+- GUS-Lite, the edition for DOS, knows the names of all functions of Calc. A formula with one that it does not have shows `#LITE!` and no longer `#NAME?`; the last line and the formula helper say so, and the formula is kept. Workbooks of GUS-Lite 0.2.0 open as before. Work in a workbook that GUS-Lite 0.2.0 had not saved when it stopped is not restored: the program says so and keeps it in a file beside the workbook. Save and close all workbooks before upgrading.
