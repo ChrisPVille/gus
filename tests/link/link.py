@@ -376,9 +376,9 @@ def session(leg, name, kind, n):
             leg.bot("keep", leg.store, name, kind, n, 2, 2, 30, 37000)]
 
 
-def power(leg, kind, at, seed, strict, again):
+def power(leg, kind, at, seed, strict, again, make=session, slow=0):
     """The power fails before the at-th thing that gusd does to its disk. False: it does
-    not do so many."""
+    not do so many. slow: each of them takes so many ms, as long as there is a cut to come."""
     name = os.listdir(os.path.join(leg.store, "lib"))
     name = [n for n in name if not n.startswith(".")][0]
     bots, rounds = [], 0
@@ -388,9 +388,11 @@ def power(leg, kind, at, seed, strict, again):
         cut = {"G2_DISK": leg.store + ":" + notes, "G2_CUT": str(at)} if rounds == 1 or rounds == 2 and again else {}
         if rounds == 2 and again:
             cut["G2_CUT"] = str(again)
+        if cut and slow:
+            cut["G2_SLOW"] = str(slow)
         up = leg.start(dies=bool(cut), **cut)
         if up and not bots:
-            bots = session(leg, name, kind, at)
+            bots = make(leg, name, kind, at)
         if up:
             leg.server.pump(7200, lambda: all(b.p.poll() is not None for b in bots))
         if leg.server.p.poll() is None:
@@ -484,12 +486,13 @@ def behind(leg):
     """Who comes when the file is old waits until it is written again, and hears how far
     that is; the others work on meanwhile."""
     leg.base("write", 3, "one.gw")
-    leg.start()
+    many_lines(leg, "one.gw")
+    leg.start(G2_DISK=leg.store + ":" + os.path.join(leg.dir, "disk"), G2_SLOW="30")
     bots = [leg.bot("mark", leg.store, "one.gw", i, 2300, 20) for i in range(2)]
     journal = leg.doc(".one.gw.gj")
-    # One after about 60 batches, one after 160: it is saved after 128 if somebody waits
-    # for that, else after 200.
-    for secs, size in (1, 4000), (3, 10000):
+    # One after about 60 batches, one after more than 256: the save that began after 200 was
+    # overtaken by these two and would be tried again later, but now somebody waits for it.
+    for secs, size in (1, 4000), (3, 18500):
         leg.server.pump(20, lambda: os.path.exists(journal) and os.path.getsize(journal) > size)
         bots.append(leg.bot("keep", leg.store, "one.gw", "write", 1, secs + 1, secs + 1, 0, 0))
     leg.ended(bots)
@@ -498,7 +501,7 @@ def behind(leg):
         m = re.search(r"BACK \w+ new epoch 1 revision 0 of (\d+) copy (\d+) told (\d+)", out)
         need(m, out)
         rev, copy, told = map(int, m.groups())
-        need(rev > 50 and (rev > 128) == (secs == 3) and rev - copy <= 128 and (told > 0) == (secs == 3), out)
+        need(rev > 50 and (rev > 256) == (secs == 3) and rev - copy <= 256 and (told > 0) == (secs == 3), out)
     need(all(len(kept(b.text())) == 2300 for b in bots[:2]), "they were disturbed")
     leg.stop()
     # A journal is not made shorter as that of a document that one person works on, which
@@ -509,6 +512,58 @@ def behind(leg):
     leg.run("keep", leg.store, "one.gw", "write", 1, 3, 3, 0, 0)
     leg.stop()
     need("anew" not in leg.server_text()[had:], leg.server_text()[had:])
+
+
+def loads(leg, kind):
+    """gusd dies, and then dies or is stopped again and again while it reads the document
+    back from a slow disk. The others are served meanwhile, who waits hears of it, and nothing is
+    lost. Then .gm is wrong about the places in the journal: they are found without it."""
+    slow = dict(G2_DISK=leg.store + ":" + os.path.join(leg.dir, "disk"), G2_SLOW="30")
+    name = leg.base(kind, 17)
+    leg.base("write", 3, "two.gw")
+    leg.start()
+    bots = [leg.bot("keep", leg.store, name, kind, 17, 0, 1, 260, 1),
+            leg.bot("keep", leg.store, "two.gw", "write", 3, 4, 4, 300, 1)]
+    gm = leg.doc("." + name + ".gm")
+    leg.server.pump(120, lambda: os.path.exists(gm) and b"\nsaved 0 " not in open(gm, "rb").read())
+    leg.server.pump(12)
+    leg.stop(signal.SIGKILL)
+    for i in range(20):
+        leg.start(**slow)
+        leg.server.pump(0.2 + 0.17 * i)
+        leg.stop(signal.SIGTERM if i % 5 == 4 else signal.SIGKILL)
+    leg.start(**slow)
+    leg.ended(bots)
+    leg.stop(signal.SIGKILL)
+    text = [b.text() for b in bots]
+    need("ASIDE" not in "".join(text) and "anew" not in leg.server_text(), "".join(text)[-3000:])
+    with open(gm) as f:
+        was = f.read()
+    saved = re.search(r"^saved (\d+) (\d+)$", was, re.M)
+    need(saved and int(saved.group(1)) > 0, was)
+    size = os.path.getsize(leg.doc("." + name + ".gj"))
+    for off in int(saved.group(2)), int(saved.group(2)) + 1, int(saved.group(2)) - 1, size, size + 99:
+        for names in None, 0, 9, size - 3, size + 99:
+            now = was.replace(saved.group(0), "saved %s %d" % (saved.group(1), off))
+            if names is not None:
+                now = re.sub(r"^names \d+\n", "names %d\n" % names if names else "", now, flags=re.M)
+            with open(gm, "w") as f:
+                f.write(now)
+            had = len(leg.server_text())
+            leg.start(**slow)
+            out = leg.run("load", leg.store, name, 600)
+            told = int(re.search(r"(\d+) PROGRESS", out).group(1))
+            ms = int(re.search(r" in (\d+) ms", out).group(1))
+            need(told >= ms // 1100, out)
+            end = leg.run("keep", leg.store, name, kind, 1, 3, 3, 0, 0)
+            leg.stop(signal.SIGKILL)
+            need(ends(end) == ends(text[0])[:1], "saved at %d, names at %s: %s" % (off, names, end))
+            need("anew" not in leg.server_text()[had:], leg.server_text()[had:])
+    agree(leg, kind, name, text[0], 2)
+    agree(leg, "write", "two.gw", text[1], 1)
+    waits = [int(ms) for ms in re.findall(r"others waited (\d+) ms", leg.server_text())]
+    need(max(waits) <= 500, "others waited %d ms" % max(waits))
+    return "others waited %d ms at most" % max(waits)
 
 
 def point(leg):
@@ -572,6 +627,36 @@ def foreign(leg):
             sub.close()
         shutil.rmtree(sub.dir)
     need(at > 20, "only %d places" % at)
+
+
+def many_lines(leg, name):
+    """So long a file that two people overtake a save in steps."""
+    with open(leg.doc(name), "a") as f:
+        for i in range(1500):
+            f.write("@p The mill stands at the river, %d.\n" % i)
+
+
+def burst(leg, first):
+    """The power fails while a long text is saved after 200 batches, in the middle of a
+    burst of more, on a slow disk; and again when it is read back."""
+    name = leg.base("write", 13)
+    many_lines(leg, name)
+    make = lambda sub, name, kind, at: [sub.bot("keep", sub.store, name, kind, at, 0, 2, 260, 1)]
+    n, at, lost = 0, 100 + first, 0
+    while True:
+        sub = Leg(leg.build, "%s/%d" % (leg.name, at), leg)
+        try:
+            more = power(sub, "write", at, at if at % 3 else None, at % 2, 5 + at % 40, make, 30)
+            lost += sum(b.text().count("ASIDE") for b in sub.bots)
+        except (Bad, RuntimeError, subprocess.TimeoutExpired) as e:
+            raise Bad("place %d: %s" % (at, e))
+        finally:
+            sub.close()
+        if not more:
+            need(n > 5, "only %d places" % n)
+            return "%d times, up to %d, %d copies put aside" % (n, at, lost)
+        shutil.rmtree(sub.dir)
+        n, at = n + 1, at + 36
 
 
 def unload(leg):
@@ -783,6 +868,8 @@ def tree():
             legs += [("power-%s%d" % (kind, i), every, (kind, i + 1, PARTS, power, [
                          ("nothing", None, False, 0), ("some", i + 1, True, 0), ("twice", i + 7, False, 1 + 3 * i)])),
                      ("room-%s%d" % (kind, i), every, (kind, i + 1, PARTS, no_room, [("one", 1), ("ten", 10)]))]
+    legs += [("burst%d" % i, burst, (9 * i,)) for i in range(4)]
+    legs += [("loads-" + k, loads, (k,)) for k in ("write", "calc", "records")]
     legs += [("unload", unload, ()), ("behind", behind, ()),
              ("foreign", foreign, ()), ("point", point, ()), ("cap", cap, ()), ("many", many, ())]
     legs += [("logins", logins, ()), ("links", links, ()), ("told", told, ()), ("full", full, ()),
@@ -808,7 +895,7 @@ def one(job):
     log = leg.server.text()[-3000:] if leg and leg.server and (bad or loud) else ""
     if leg:
         leg.close()
-    return name, bad, log, time.monotonic() - t, said if fn is every and not bad else None
+    return name, bad, log, time.monotonic() - t, said if not bad else None
 
 
 def main():

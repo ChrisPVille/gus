@@ -375,8 +375,9 @@ it. The client picks a free channel number and sends OPEN on it.
 | what follows | 1 byte | 0: nothing; send CATCHUP. 1: a first copy follows. 2: your copy holds revisions that were lost here (4.5): put it aside, a first copy follows. 3: send the document (PUT). 4: your copy is not known any more: as 2 |
 | size, copy revision, CRC, offset | varint, varint, 4 bytes, varint | With 1, 2 and 4: the length of the first copy, the revision it is, its CRC-32, and the offset it begins at (not 0 if a part could be taken up again) |
 
-Before OPENED the server may send PROGRESS on the channel, once a second, while it saves the
-document for the first copy (1.8). The client keeps waiting: OPENED still comes.
+Before OPENED the server sends PROGRESS on the channel, once a second, while it reads the
+document into memory (4.1; done is of 1,000 then) or saves it for the first copy (1.8; bytes).
+The client keeps waiting: OPENED still comes.
 
 After OPENED with 0 the server sends a WHO for everyone attached (5.5) and a GRANT for
 each kind of identifier (1.7). The client attaches (`doc_link_open()` with the revision
@@ -493,7 +494,7 @@ else, and SNAP-END with the revision, the length and the CRC-32 (`gus_crc32`) of
 | Window | The server sends pieces only while the client's window has room. OPEN gives the first window, WINDOW adds to it when the client has written pieces to its disk. Default: 4 frames |
 | Other traffic goes first | The server takes the next piece from the file only when nothing else waits for this link (4.7) |
 | The file cannot change under the copy | The server holds the saved file open. A later save makes a new file and gives it the name; the open one stays as it is until the copy ends (Unix) |
-| Too old a save | If the document has moved more than 128 revisions since its last save, the server saves it first, in steps (4.4), and sends PROGRESS meanwhile |
+| Too old a save | If the document has moved more than 256 revisions since its last save, the server saves it first, in steps (4.4), and sends PROGRESS meanwhile |
 | Progress | The client knows the length from OPENED and counts the bytes: "Fetching: 42 of 118 KB" |
 | Interrupting | Esc: the client sends CLOSE. It keeps the part under a temporary name, and the revision, CRC and length in the link file (5.1) |
 | Taking it up again | OPEN with bit 1. If the server's saved file is still that revision with that CRC, it goes on at the offset. If not, it starts at 0 with the new one. OPENED says which |
@@ -946,13 +947,26 @@ for ever:
   an OP before CATCHUP is a frame that cannot be right.
 - **Nothing long in one piece.** A job of step 5 takes at most about 20 ms (160,000
   cycles) and then lets the loop turn. Saving goes by the steps the types have (DR-18).
-  Two things cannot be cut and are named in 10.3: loading a document when its first
-  client comes, and a checksum.
+  What takes longer is measured in 4.9. (As built: a step is 0.1 to 0.25 s on the CMMC-68.)
+- **Loading in steps** (built after L7). OPEN for a document that is not in memory leaves the
+  channel waiting; `gd_docs_load()`, called only from the top of the loop, loads one
+  such document after the other (`doc_srv_load()`). Reading the file, the journal and the
+  replay call the function of `doc_progress_set()` often, and after 0.2 s that function runs a whole
+  turn of the loop, without loading, for everybody else: batches, saves, CHECKs, other links.
+  The document service has one set of buffers, so `doc_apart(1)` puts a second set (about 13 KB,
+  while something is loaded) in its place for that turn. The three types must keep nothing in
+  static variables from one read of a file to the next (`t_xfapart`). Who waits for a
+  document gets PROGRESS each second. A link may end, a channel be closed and the signal TERM come
+  in such a turn.
 - **CHECK (SY-15).** `doc_srv_check()` is called for a document that has had a batch
   since its last CHECK when it has been quiet for 2 s, or when 60 s have passed since
   the last one. If a checksum of this document took more than 100 ms the last time, the
-  second rule becomes 5 minutes. A checksum goes over the whole model; its cost is not
-  measured (10.3).
+  second rule becomes 5 minutes. A checksum goes over the whole model. For a text that is
+  0.1 s for 1,000 characters on the CMMC-68, so it is made in steps (A9,
+  `doc_srv_check_some()`), and begins anew when a batch comes between two. So a long text
+  is checked when it is quiet for 2 s and for as long as its checksum takes (10 s for
+  100 KB), and not at all while people type without such a pause. After loading there is no CHECK
+  before the first batch.
 - **Time** comes from `os_ticks()` and `os_time()` only, so that the rigs hold the clock
   (section 8).
   `os_net_wait()` may end before its time: at a signal, and on the CMMC-68 up to 0.1 s
@@ -1024,7 +1038,7 @@ small, each belongs to a step of section 9, and none changes a rule of transform
 | A6 | In `DocCo`: `const DocGrantKind *kinds` (name, how many at a time); `int (*grant)(void *model, const char *kind, u32 first, u32 n)`; `u32 (*grant_left)(void *model, const char *kind)`; `u32 (*grant_top)(void *model, const char *kind)` | the three types | One way to the grants that `rec_grant()`, `tx_cmt_grant()` and `ca_grant()` have each in their own form. `grant_top`: the first number of this kind that the model has never used; the server starts its count there when a document is shared for the first time |
 | A7 | `int doc_srv_name(DocSrv *s, int c, const char *label)`; `int doc_link_named(Doc *d, u32 rev, const char *label, const char *who)` | `docserv.c`, `doclink.c` | The NAME entry of a named version (transform.md 2.4), on both sides |
 | A8 | `void doc_remote_set(const DocRemote *r)` with `opened(Doc *)`, `closing(Doc *)`, `saved(Doc *)` | `gusdoc.c` | The remote back end hooks in here (5.1). NULL, as in every program without the link code: nothing is called |
-| A9 | A checksum in steps, `u32 (*checksum_step)(void *model, DocSumState *st, u16 budget)` | the three types | Only if the measurement of 10.3 shows that a checksum takes longer than 20 ms for documents of usual size |
+| A9 | A checksum in steps: in `DocCo` `int (*sum_some)(void *model, u32 *at, u32 *sum, u16 most)`, and `int doc_srv_check_some(DocSrv *s)` | `txdoc.c`, `docserv.c` | Built for texts, at the server: 1.2 s for 10 KB and 10 s for 100 KB on the CMMC-68. The value is the same as in one piece. Workbooks and record sets are still summed in one piece, and so is every document in a session when a CHECK comes (10.3) |
 | A10 | In `DocSrvHost`: `int (*fits)(void *ctx, u16 ops, u16 names, u16 notes)`, lengths in bytes | `docserv.c`, by step L5 | `gusd` answers with `lk_remote_fits()` and the smallest message size of the links in the document. `batch()` asks after the transform and before `take_in()`, with the transformed batch and the names that came with it: `GE_TOOBIG` refuses the batch. `tell_all()` asks before the answers go out: 0 leaves out the notes, for all. Applying can still make operations longer (`DocCo.whole`, `DocCo.cut`), so `take_in()` asks once more with what was applied, before the ACK, and takes a batch back that does not fit, as it does after an error. NULL: everything fits |
 
 For the merge after being away the server needs more; that is 5.4.
@@ -1066,13 +1080,19 @@ again.
   with its journal beside it, as in a user's directory. A copy of `lib/` made while the
   server is paused (4.8) can be opened by any GUS, on any machine, without a server.
 - **The document file is the snapshot of the specification.** It is saved (`doc_save_begin()`,
-  in steps, a step in each turn of the loop that has nothing to read) when the document has
-  been quiet for 30 s with unsaved revisions, after every 1,000 batches (the starting
-  value of the specification), before a first copy if it is more than 128 revisions old
-  (1.8), when it is unloaded, and when the server is stopped. The journal's POINT and
+  in steps, a step in each turn of the loop that has nothing to read, or after 0.25 s without
+  one) when the document has been quiet for 30 s with unsaved revisions, after every 200 batches
+  (the specification's starting value was 1,000; 4.9 has the reason), before a first copy if it is
+  more than 256 revisions old (1.8), when it is unloaded, and when the server is stopped. The journal's POINT and
   SNAPSHOT entries say which state the file is, as for any document (`gj.md`). If the
   journal cannot take them (a full disk), the new file does not get the name: the journal would
   not know it.
+- **A save that is overtaken.** A step of a save takes back what came after the save point and
+  applies it again afterwards, for at most 8 operations that cannot be joined. When two people
+  type in two places a long text gets more than that before it is written. Then the save is given up
+  and begun anew after 10 s or later, when there may be a pause. Only when somebody waits for the
+  file, or 1,000 batches are not in it, is the rest written in one piece while all
+  others wait.
 - **The journal is the history of record** (transform.md 2.4). It is not made smaller
   while the document is shared. It grows by 64 bytes for a batch of one typed character
   (derived from `gj.md`: each entry has 15 bytes beside its payload; a revision is a
@@ -1088,6 +1108,7 @@ epoch 3
 fork 3 41250                    epoch 3 began because the revisions after 41250 were lost
 open 1                          it is in memory; 0 after it was unloaded in order
 saved 41800 1827364             the file is revision 41800; that point in the journal
+names 1828010                   from here on the journal has every name (of a style) that is used
 next cmt 412                    the first comment id never given out
 role u ann 4                    user ann is owner
 role g sales 2                  the group sales may comment
@@ -1099,15 +1120,18 @@ grant 0 cmt 380 32              slot 0 holds the comment ids 380 to 411
 
   It is written when a document is shared, when roles change, when a slot or a grant is
   given, when the file is saved, and when the document is unloaded. Not for a batch: the
-  batch numbers of the slots are in the journal (SERVER `7`), and A1 reads them from up to
-  255 revisions before the `saved` point on. The journal is forced before `.gm` is written, so
+  batch numbers of the slots are in the journal (SERVER `7`), and A1 reads them from the `saved`
+  point on; what slots had before that is in the `slot` lines. `doc_open()` begins at that point,
+  too: what is before it is not read at all. If nothing in the journal fits to
+  `saved` or `names`, the whole journal is read, as before. The journal is forced before `.gm` is written, so
   `.gm` never knows more than the journal, and the directory is forced after the new file has
   the name. What a client is told in OPENED (replica, epoch) is on the disk before. `next`,
   `role` and `grant` are not written yet (L9, L11); a line with an unknown word is passed over.
-- **`.gx`**: 8 bytes for every 256th revision, the offset of its SERVER `1` in the
+- **`.gx`**: 8 bytes for every 64th revision, the offset of its SERVER `1` in the
   journal (4 bytes) and the revision (4 bytes), both big-endian, appended. The first entry is
   revision 0: where the server's numbers begin in the journal. With it A2
-  finds any revision after at most 255 others. It is not forced to disk. If it is missing, too
+  finds any revision after at most 63 others, as does the CATCHUP of somebody who was away for longer
+  than the table of 256 revisions in memory. It is forced to disk before `.gm` is written. If it is missing, too
   short or wrong it is made again by reading the journal once.
 - **Slots.** A replica keeps its slot for good, attached or not. When all 32 are taken
   and a new replica comes, the slot that has not been seen for the longest time and is
@@ -1143,14 +1167,20 @@ session's journal by that session's rules. What a power cut at the server can lo
 the server's record of the last 5 s, for everybody.
 
 **After a start that follows no orderly stop** (`open 1` in `.gm` when the document is
-loaded): the journal is replayed as for any document (at most the batches since the last
-save and 1,000 more), a batch that is there in part is cut off, and the document begins a
+loaded): the journal is replayed as for any document (the batches since the last
+save: about 200, and 1,000 at most), a batch that is there in part is cut off, and the document begins a
 new **epoch**: the number in `.gm` grows by one, and a `fork` line records the revision
 it begins at. At most 8 `fork` lines are kept. So a client that was away while the server
 crashed more than 8 times puts its copy aside although nothing may have been lost.
 If the journal cannot be gone on with (it was replaced, as by a copy from a backup, or its
 entries of before are damaged), the document begins anew: revision 0, a new epoch, and no slot
 is kept, so that every copy of before is "not known any more".
+
+**Memory is missing in the middle of a save.** A step of a save that cannot apply again what it
+took back must not take those operations back for good, as a session does: they were
+acknowledged. `gusd` gives the document up (`doc_srv_lost()`): its channels get CLOSE with
+`GE_NOMEM`, nothing more is written from that model, and the next OPEN loads it from the
+file and the journal, which have everything.
 
 **What clients do when the server is back.** Each client reconnects by itself (5.6) and
 sends OPEN with its epoch and revision.
@@ -1316,24 +1346,57 @@ figure with the real one (L5, `make test-link-cmmc`): a batch of one word with t
 the text costs the server about 400,000 cycles, with its system calls and forced writes, where
 the tables below give about 195,000.
 
-**Loading a document** (L7, `make test-link-cmmc`, the `loaded in` lines of gusd's log; short
-documents, batches of the fuzzer's operations by four people). The loop serves nobody
-meanwhile:
+**Loading a document.** Measured on the simulated CMMC-68 with one document
+of each type of about 6 KB, and texts of 10 and 100 KB. Three people work in each for 6 s
+or for 76 s, then gusd is killed. A client asks for a first copy, and another one sends a PING
+every 0.25 s. "Before" is L7: the whole journal was read, the file saved
+after 1,000 batches, everything in one piece. "Opened" is the time to OPENED, "others" the longest wait
+for a PONG; both with the work of the two clients on the same processor. The sessions are random and
+were made once for each version, so the batches are those of "now"; those of "before" were as long.
 
-| | After a crash, with the batches since the last save to replay | After an orderly stop |
+| After a crash | Batches | Before: opened / others | Now: opened / others |
+|---|---:|---:|---:|
+| Text, 6 KB | 40 | 3.7 / 3.7 s | 4.0 / 0.6 s |
+| Workbook | 40 | 3.0 / 3.2 s | 3.1 / 0.5 s |
+| Record set | 68 | 3.1 / 3.0 s | 3.4 / 0.8 s |
+| Text, 10 KB | 58 | 3.6 / 3.6 s | 3.9 / 1.0 s |
+| Text, 100 KB | 58 | 6.4 / 10.9 s | 8.9 / 1.0 s |
+| Text, 6 KB | 835 | 36 / 36 s | 7.1 / 0.8 s |
+| Workbook | 754 | 50 / 50 s | 15.3 / 0.7 s |
+| Record set | 776 | 21 / 21 s | 8.1 / 1.1 s |
+| Text, 10 KB | 773 | 37 / 37 s | 13.3 / 0.8 s |
+| Text, 100 KB | 815 | 36 / 36 s | 10.1 / 0.9 s |
+
+| After an orderly stop | Before: opened | Now: opened |
 |---|---:|---:|
-| A new document | | 1.6 to 1.7 s |
-| A text, 44 / 954 batches | 2.4 / 41.2 s | 1.0 / 2.9 s |
-| A workbook, 75 / 816 batches | 3.1 / 25.4 s | 1.2 / 2.7 s |
-| A record set, 105 / 937 batches | 2.8 / 21.9 s | 1.2 / 2.5 s |
+| The three documents, 40 to 68 batches | 1.6 to 1.9 s | 1.0 to 1.2 s |
+| The same, 754 to 835 batches | 2.9 to 8.1 s | 1.1 to 2.5 s |
+| Text, 10 KB, after 58 / 773 batches | 2.2 / 7.6 s | 1.4 / 2.7 s |
+| Text, 100 KB, after 58 / 815 batches | 4.9 / 9.2 s | 5.1 / 5.4 s |
 
-So about 20 to 40 ms for each batch that is not in the file. After an orderly stop there is
-nothing to replay, and the rest is reading the last 256 revisions back into the table. A crash
-also makes `doc_open()` read the journal from its beginning, and that is never shortened. This
-alone costs about 6 ms a batch, whatever was saved: a text with 954 batches whose journal another
-account had begun, which is read whole after an orderly stop, too, took 8.7 s and not
-2.9 s. For an hour of a full server (90,000 batches, 4.4) that would be 9 minutes, by
-calculation. 10.3 says what to do about it.
+- **The time after a crash is that of the batches that are not in the file.** After 76 s these were
+  15 (the long text) to 176. So saving after 200 does not bring a reload after a crash down to
+  the 1 to 3 s of an orderly stop. It brings it from 20 to 50 s to 7 to 15 s, more if a burst has
+  put the save off (4.4), and nobody else waits for it.
+- **The loop itself** was away for 0.25 to 0.75 s at most ("others waited" in gusd's log); the PONG also
+  waits for the two clients' own work. What is left over 0.5 s is a large operation (a paste of
+  1,400 bytes takes 0.3 to 0.45 s to apply) and forcing `.gm` to the disk.
+- **Steps cost time.** With few batches a load takes about a tenth longer than in one piece, and
+  that of 100 KB, whose file is read in pieces of 1 KB, 2.5 s longer.
+
+**What a save costs** on the CMMC-68, with two people typing: beginning it (the save point, forced)
+0.11 to 0.14 s; steps of 0.1 to 0.3 s; forcing and renaming 0.2 to 0.6 s; `.gm` afterwards, forced,
+0.4 to 0.7 s, once 0.8 s.
+
+| | Work in all | From the first step to the last | Longest time the loop is held |
+|---|---:|---:|---:|
+| Text, 10 KB | about 1.2 s | 2 to 4 s | 0.6 to 0.8 s |
+| Text, 100 KB | about 10 s | 7 to 15 s | 0.4 s |
+
+How often: with two people who send 4 batches a second together, by calculation every
+50 s, in place of every 4 minutes. That is 2 to 3 % of the processor for 10 KB and up to 20 % for
+100 KB, in steps. In the simulation, where the two and the server share the processor, they
+sent 1.3 batches a second, which makes a save every 2.5 minutes.
 
 | Cost | Cycles | Source |
 |---|---:|---|
@@ -2270,7 +2333,12 @@ A server of this version answers OPEN on an entry of a type it does not serve wi
   each of them: with nothing of what was not forced, with some of it, and with a second cut while
   the server recovers), `room` (the disk is full at each write, for one write or ten: `G2_FULL`),
   `cap`, `unload`, `behind`, `foreign` (a journal that is not the one of `.gm`), `point` (a kill
-  between a save's entry in the journal and its file) and `many` (more than 32 replicas). Not simulated: an error of a sync. `t_xfgo` restarts the server's
+  between a save's entry in the journal and its file) and `many` (more than 32 replicas). Since the
+  loading in steps also `loads` (gusd is killed or stopped 20 times at ever later moments of
+  loading, on a slow disk, while another document is being edited; then `.gm` with wrong places)
+  and `burst` (the power fails at places around the save after 200 batches of a long text, while three
+  people go on, and again while it is read back). `G2_SLOW` makes each access to the store take its
+  time. Not simulated: an error of a sync. `t_xfgo` restarts the server's
   side in the middle of random sessions, without a link. The throttled client is L8's.
 - **Recorded sessions over the wire.** (Built in L5 without `step` or a test build: `linkbot play`
   gives the server one message at a time and waits for a PONG after each, which has the same
@@ -2457,7 +2525,7 @@ and `make fuzz` must pass after A1, A2, A4 and A5.
 | "Clients keep acknowledged batches until a CHECK confirms them on disk, and resend them after a restart" | Not built. Epochs and a copy put aside (4.5). Question 1 |
 | "The journal is appended at once and forced to disk every second" | The server writes at once and forces after 5 s (the local back end departs the same way already, `gj.md`) |
 | "Divergence found by CHECK: the client discards its copy, reloads the snapshot and reapplies its pending batch" | The copy is not discarded but put aside as a document, and the shared one fetched anew (5.6); `doclink.c` as built goes to `LOST` there |
-| "A snapshot is written when idle, at close and every 1,000 batches" | The same, and before a first copy if the save is more than 128 revisions old |
+| "A snapshot is written when idle, at close and every 1,000 batches" | When quiet for 30 s, at close, after 200 batches and before a first copy if the save is more than 256 revisions old (4.4) |
 | "PRESENCE: cursor, selection and viewport" | Cursor and selection. The viewport belongs to follow mode (SY-18), which is outside Phase 3; the message can take more numbers |
 | "OPEN, CLOSE: attach to a document or service channel, stating the last revision held" | And the replica number, the epoch and the last batch number |
 | "Link privacy: an optional stream cipher, chosen in Phase 0" | The seam only (2.4); step 5a chooses, as decided on 2027-01-01 |
@@ -2473,8 +2541,9 @@ and `make fuzz` must pass after A1, A2, A4 and A5.
 |---|---|---|
 | The cost of a batch at the server and at a receiving session, and the four-user figures with `gusd` running | L10 | 4.9 is put together from parts. It decides question 2 |
 | A system call that moves a few bytes on a Unix socket, and a write to a journal that is not forced | L10 | 6,000 cycles is a guess that the whole table of 4.9 leans on |
-| A checksum of a document of 100 KB on the 68010 and on a PC, at the server and in a session | L10; DOS in L17 | If it is over 20 ms the types need a checksum in steps (A9), and the session's `check()` must not run between two keys |
-| Replaying 1,000 batches at the server | L7: measured, 21 to 41 s on the CMMC-68 after a crash, 2.5 to 3 s after an orderly stop (4.9). A document of 100 KB: L10 | The longest time the loop serves nobody, and far too long. Recommended, in this order: let `doc_open()` begin at the `saved` offset of `.gm` and not at the journal's beginning, as that part grows with the journal's age; save after 200 batches and not after 1,000 (by the same figures 4 to 9 s to replay); cut the replay into steps, as saving is. A note to those who wait is small: `doc_progress_set()` calls a function of gusd at every 32nd operation, and that sends PROGRESS to the channel that asked. But it reaches only that one; the others need the loop to turn |
+| A checksum of a document of 100 KB on the 68010 and on a PC, at the server and in a session | Measured on the CMMC-68: 1.2 s for 10 KB of text, 10 s for 100 KB. At the server it is made in steps (A9, 4.1). The session: L10; DOS in L17 | The session's `check()` must not run between two keys. It can use the same steps (`DocCo.sum_some`), which begin anew when something changes |
+| Replaying 1,000 batches at the server | Done after L7 (4.9): the journal is read from the `saved` point of `.gm`, the file is saved after 200 batches, and the others are served meanwhile | It took 21 to 50 s, and the loop served nobody. Now 7 to 15 s in the same test for who waits, and about 1 s at most for the others |
+| A journal that is damaged in the middle | L11 | `doc_open()`'s quick look takes an operation's entry for granted when it only counts. A wrong byte in an operation long before the last save is found only by the history, an export or a restore. L11, which restores documents from journals, should look at every CRC first and say where the damage is |
 | The speed of the CMMC-68 simulator with a full processor | L10 | Whether the gate's hour runs in a night |
 | Overlay loads for a REMOTE in Calc; the deepest stack with a link | L17 | The overlay area and the budget (6.1, 6.3) |
 | Everything about mTCP | L18, after the owner has fetched it | 6.2 |

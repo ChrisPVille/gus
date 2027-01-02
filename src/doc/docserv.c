@@ -28,6 +28,8 @@ typedef struct Client {
     char name[32];
 } Client;
 
+#define SUM_STEP 1000           /* characters: 0.2 s on the 68010 */
+
 struct DocSrv {
     Doc *d;
     const DocSrvHost *host;
@@ -52,6 +54,7 @@ struct DocSrv {
     i16 top;                    /* above the last client that is known */
     Client client[DOC_SRV_CLIENTS];
     u8 *work;                   /* WORK bytes */
+    u32 sum_at, sum, sum_rev;   /* doc_srv_check_some(); sum_at 0: none is under way */
 };
 
 /* Whether a document can be served at all. */
@@ -1241,10 +1244,17 @@ static int catch_up(DocSrv *s, int c, const DocMsg *m)
     return rc;
 }
 
+int doc_srv_lost(const DocSrv *s)
+{
+    return s->d->read_only;
+}
+
 int doc_srv_msg(DocSrv *s, int c, const DocMsg *m)
 {
     if (c < 0 || c >= DOC_SRV_CLIENTS || !s->client[c].known)
         return GE_RANGE;
+    if (doc_srv_lost(s))
+        return GE_NOMEM;
     if (m->kind == DOC_M_OP)
         return batch(s, c, m);
     if (m->kind == DOC_M_CATCHUP)
@@ -1252,7 +1262,7 @@ int doc_srv_msg(DocSrv *s, int c, const DocMsg *m)
     return GE_OK;
 }
 
-void doc_srv_check(DocSrv *s)
+static void tell_sum(DocSrv *s, u32 sum)
 {
     DocMsg m;
     int i;
@@ -1260,11 +1270,36 @@ void doc_srv_check(DocSrv *s)
     memset(&m, 0, sizeof m);
     m.kind = DOC_M_CHECK;
     m.rev = s->rev;
-    m.sum = s->d->type->checksum(s->d->model);
+    m.sum = sum;
     m.who = "";
     for (i = 0; i < DOC_SRV_CLIENTS; i++)
         if (s->client[i].here)
             s->host->send(s->ctx, i, &m);
+}
+
+void doc_srv_check(DocSrv *s)
+{
+    tell_sum(s, s->d->type->checksum(s->d->model));
+}
+
+int doc_srv_check_some(DocSrv *s)
+{
+    const DocType *type = s->d->type;
+    int rc;
+
+    if (type->co->sum_some == NULL) {
+        doc_srv_check(s);
+        return GE_OK;
+    }
+    if (s->sum_at == 0 || s->sum_rev != s->rev)
+        s->sum_at = s->sum = 0;
+    s->sum_rev = s->rev;
+    rc = type->co->sum_some(s->d->model, &s->sum_at, &s->sum, SUM_STEP);
+    if (rc == GE_BUSY)
+        return rc;
+    s->sum_at = 0;
+    tell_sum(s, s->sum);
+    return GE_OK;
 }
 
 /* ================= what was before ================= */
@@ -1313,8 +1348,11 @@ static int read_past(DocSrv *s, u32 rev, u32 off)
     if (rc == GE_OK && (a.n != 1 || (a.what != JRS_REV && a.what != JRS_CLEAN) ||
                         (a.v[0] != rev && !(s->begun && a.what == JRS_REV))))
         rc = GE_FORMAT;
+    /* Nothing came after it: then the file has all there is. */
+    if (rc == GE_EOF)
+        return s->d->ops_since == 0 ? GE_OK : GE_FORMAT;
     if (rc != GE_OK)
-        return rc == GE_EOF ? GE_OK : rc;
+        return rc;
     if (!s->begun)
         s->rev--;
     if (a.what == JRS_REV)

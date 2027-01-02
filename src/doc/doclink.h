@@ -310,8 +310,14 @@ void doc_srv_forget(DocSrv *s, int c);
 /* OP or CATCHUP from him. Everything is answered with messages; an error means
  * that the document is not to be served any more. */
 int doc_srv_msg(DocSrv *s, int c, const DocMsg *m);
+/* 1: in a step of a save memory was missing to put back what came after the save point:
+ * the journal has it, the document in memory not. It has to be closed and opened anew. */
+int doc_srv_lost(const DocSrv *s);
 /* Sends all a CHECK. */
 void doc_srv_check(DocSrv *s);
+/* The same in steps, if the type has that: GE_BUSY: there is more, GE_OK: it was sent.
+ * Begins anew when there was a batch between two. */
+int doc_srv_check_some(DocSrv *s);
 u32 doc_srv_rev(const DocSrv *s);
 u32 doc_srv_seq(const DocSrv *s, int c);    /* his last batch that was taken */
 /* The other numbers of DocSrvSlot. */

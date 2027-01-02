@@ -17,6 +17,7 @@
  *                        it what the disk has after a power failure
  *   G2_CUT=N             the power fails just before the Nth of these things
  *   G2_FULL=N:M          the disk is full from the Nth on, for M of them
+ *   G2_SLOW=MS           with G2_VT: each read, write and fsync of these files takes so long
  *
  * On this host and in emu2, with G2_VT=NAME: time passes only as the rig lets it
  * (tools/rig/vpty.py). NAME is a file with struct vt; NAME.held and NAME.go are
@@ -902,6 +903,23 @@ static int fd_on_disk(int fd)
     return fd >= 0 && fd < 256 && disk_fd[fd];
 }
 
+/* The same, and it takes its time. */
+static int disk_turns(int fd)
+{
+    static int ms = -1;
+    struct timespec t;
+
+    if (!fd_on_disk(fd))
+        return 0;
+    if (ms < 0)
+        ms = getenv("G2_SLOW") != NULL ? atoi(getenv("G2_SLOW")) : 0;
+    t.tv_sec = ms / 1000;
+    t.tv_nsec = ms % 1000 * 1000000L;
+    if (ms > 0)
+        nanosleep(&t, NULL);
+    return 1;
+}
+
 int ftruncate(int fd, off_t size)
 {
     int rc;
@@ -916,7 +934,7 @@ int ftruncate(int fd, off_t size)
 
 int fsync(int fd)
 {
-    if (fd_on_disk(fd)) {
+    if (disk_turns(fd)) {
         (void)disk_next();
         disk_note(NULL, 0, "S %lu\n", file_no(fd));
         return 0;               /* this disk is a list; the real one need not turn */
@@ -1055,6 +1073,7 @@ ssize_t read(int fd, void *buf, size_t n)
             if (r <= 0)
                 return r;
         }
+        (void)disk_turns(fd);
         return f(fd, buf, n);
     }
     shm->now = *cycles;
@@ -1090,7 +1109,7 @@ ssize_t write(int fd, const void *buf, size_t n)
     if (f == NULL)
         f = REAL(write);
     l = line_of(fd);
-    if (fd_on_disk(fd))
+    if (disk_turns(fd))
         return disk_write(fd, buf, n);
     if (l == NULL) {
         int last;

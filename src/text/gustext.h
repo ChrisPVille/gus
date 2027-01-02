@@ -362,6 +362,8 @@ void tx_doc_share(TxDoc *d, int on);
  * order of properties, the property rev, suggestions that are void, and the range
  * of a reply, which has none of its own. Walks the whole text. */
 u32 tx_doc_checksum(void *model);
+/* DocCo.sum_some: the same in steps. */
+int tx_doc_sum_some(void *model, u32 *at, u32 *part, u16 most);
 /* Numbers of styles mean something in one replica only. Calls fn for each of a
  * style not built in that a bare operation gives to paragraphs, and puts the
  * number it returns in its place; the length stays. To send an operation: fn

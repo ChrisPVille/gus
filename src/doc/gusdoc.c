@@ -1515,7 +1515,7 @@ static int perform(Doc *d, const u8 *op, u16 n, int spare, int jflags,
     doc_busy = 1;
     if (d->take != NULL)
         doc_take_room(d, n, spare);
-    rc = d->type->apply(d->model, op, n);
+    rc = d->served && d->read_only ? GE_NOMEM : d->type->apply(d->model, op, n);
     if (rc == GE_OK && d->j.f >= 0) {
         rc = put_names(d);
         if (rc == GE_OK)
@@ -2001,7 +2001,8 @@ void doc_tick(Doc *d, u32 now)
     /* One thing at a time; the last two are what opening leaves on DOS. */
     if (d->paused && (!d->work || (d->point != 0 && d->job == NULL &&
                                    (d->stuck || d->save_err != GE_OK)))) {
-        if (d->ops_since - d->side_ops > doc_side_ops && doc_modified(d)) {
+        if (d->ops_since - d->side_ops > doc_side_ops && doc_modified(d) &&
+            !d->read_only) {
             if (may_work(d))
                 doc_side_begin(d);
         } else if (d->lock_new) {

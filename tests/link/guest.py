@@ -188,8 +188,8 @@ def main(build, args):
                 bad = True
                 print("FAIL loading %s of %s on the CMMC-68: %s" % (name, store, was))
             else:
-                print("PASS %s after %s batches on the CMMC-68: loaded in %s ms; after a good end %s ms" %
-                      (kind, was[0][1], was[0][0], was[1][0]))
+                print("PASS %s after %s batches on the CMMC-68: loaded in %s ms, others waited %s ms; after a good end %s and %s ms" %
+                      (kind, was[0][2], was[0][0], was[0][1], was[1][0], was[1][1]))
     cpu = [60 * int(m) + float(x) for m, x in re.findall(r"^CPU +(\d+):([\d.]+)", out, re.M)]
     if len(cpu) != 3 or re.findall(r"^KEPT +(\d+)", out, re.M) != [str(2 * FEW), str(2 * MANY)]:
         bad = True

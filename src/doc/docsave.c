@@ -21,7 +21,9 @@
 
 /* The operations from number i on cannot be applied again: memory that was
  * free a moment ago is not. They become undone for good, as if the user had
- * done that, so that the model, the journal and the windows agree. */
+ * done that, so that the model, the journal and the windows agree. A server must not do
+ * that: others were told that they are there, and so they are, in the journal. It gives
+ * the document up instead (doc_srv_lost()). */
 static void take_lost(Doc *d, int i, int in)
 {
     DocTake *t = d->take;
@@ -29,6 +31,10 @@ static void take_lost(Doc *d, int i, int in)
     u16 len = 0;
     u8 *buf = NULL;
 
+    if (d->served) {
+        d->read_only = 1;
+        return;
+    }
     for (k = t->n - 1; k >= i; k--) {
         if (rc == GE_OK)
             rc = doc_invert(d, t->data + t->at[k], t->len[k], in, &buf, &len);
@@ -668,6 +674,8 @@ int doc_finish(Doc *d)
         return GE_BUSY;
     if (d->point == 0)
         return GE_OK;
+    if (d->read_only)                   /* take_lost(): the model is not what the journal */
+        return GE_PERM;                 /* says; the next opening completes the file */
     if (d->job != NULL && d->job->kind == JOB_SIDE)
         doc_stop_slices(d);
     if (d->job == NULL)
@@ -781,6 +789,8 @@ static int all_paused(const Doc *d)
 {
     const Doc *x;
 
+    if (d->served)
+        return 1;                       /* the server knows when to call */
     if (!d->paused)
         return 0;
     for (x = doc_list; x != NULL; x = x->next)
@@ -793,7 +803,7 @@ int doc_slice(Doc *d)
 {
     int paused = all_paused(d), rc;
 
-    if (doc_busy || d->lists)
+    if (doc_busy || d->lists || d->read_only)
         return 0;
     /* What cannot be split (creating, forcing to disk, renaming) takes up to
      * a quarter of a second: not between two keys, unless it is overdue. */

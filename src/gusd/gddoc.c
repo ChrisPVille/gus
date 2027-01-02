@@ -127,6 +127,10 @@ static void is_saved(GdDoc *g, u32 rev, u32 off)
  * much. Called before anything that depends on what the file is. */
 static void settle(GdDoc *g)
 {
+    if (doc_srv_lost(g->s) && !g->dead) {
+        g->dead = GE_NOMEM;
+        g->saving = 0;
+    }
     if (g->saving && !doc_saving(g->d)) {
         g->saving = 0;
         if (doc_save_error(g->d) == GE_OK)
@@ -145,7 +149,7 @@ static int not_saved(GdDoc *g, int rc)
 /* Writes the file, here and now. */
 static int save(GdDoc *g)
 {
-    int rc = doc_finish(g->d);
+    int rc = g->saving ? doc_finish(g->d) : GE_OK;
 
     settle(g);
     if (rc == GE_OK)
@@ -156,14 +160,22 @@ static int save(GdDoc *g)
     return GE_OK;
 }
 
-/* Begins to write it in steps. */
+/* Whether the file need not be written yet. */
+static int can_wait(const GdDoc *g)
+{
+    return g->waiting == 0 && doc_srv_rev(g->s) - g->saved_rev < GD_SAVE_MOST;
+}
+
+/* Begins to write it in steps. If too much is changed meanwhile, the others have to wait
+ * until all is written; or, while it can be put off, it is given up. */
 static int save_begin(GdDoc *g)
 {
     int rc;
 
     g->point_rev = doc_srv_rev(g->s);
     g->point_off = doc_srv_end(g->s);
-    rc = doc_save_begin(g->d);
+    rc = can_wait(g) && doc_modified(g->d) ? doc_save_auto(g->d)
+                                           : doc_save_begin(g->d);
     if (rc != GE_OK)
         return not_saved(g, rc);
     g->saving = 1;
@@ -326,8 +338,6 @@ static int begin(GdDoc *g)
 /* rc: what came of reading .gm. */
 static int serve(GdDoc *g, const DocOpenInfo *info, const GdKept *k, int rc)
 {
-    OsStat st;
-
     if (rc == GE_FORMAT)
         gd_log("%s: its state cannot be read", name_of(g));
     else if (rc != GE_OK && rc != GE_NOTFOUND)
@@ -347,8 +357,6 @@ static int serve(GdDoc *g, const DocOpenInfo *info, const GdKept *k, int rc)
     /* Nobody has made a batch since. */
     if (rc == GE_OK)
         g->check_rev = doc_srv_rev(g->s);
-    g->slow = (u8)(os_stat(doc_path(g->d), &st) == GE_OK && st.size > GD_HELD_FILE ? 2
-                                                                              : 0);
     return rc;
 }
 
@@ -1064,15 +1072,15 @@ static void sooner(u32 *left, u32 now, u32 since, u32 ms)
     *left = GUS_MIN(*left, gone >= ms ? 0 : ms - gone);
 }
 
+/* A step of it, or all. */
 static void check(GdDoc *g, u32 now)
 {
-    u32 took;
+    const int more = doc_srv_check_some(g->s) == GE_BUSY;
 
-    doc_srv_check(g->s);
-    took = os_ticks() - now;
-    g->slow = (u8)(took > GD_HELD_SUM ? 2 : took > GD_SLOW_SUM);
+    if (!more)
+        g->check_rev = doc_srv_rev(g->s);
+    g->slow = more || os_ticks() - now > GD_SLOW_SUM;
     g->check_at = now;
-    g->check_rev = doc_srv_rev(g->s);
 }
 
 /* What is due for one document. 1: it was done; else *left. */
@@ -1095,13 +1103,12 @@ static int work(GdDoc *g, u32 now, int idle, u32 *left)
         sooner(left, now, g->dirty_at, sync);
     }
     if (g->here > 0 && rev != g->check_rev) {
-        if ((g->slow < 2 && passed(now, g->batch_at, GD_QUIET_MS)) ||
+        if (passed(now, g->batch_at, GD_QUIET_MS) ||
             passed(now, g->check_at, often)) {
             check(g, now);
             return 1;
         }
-        if (g->slow < 2)
-            sooner(left, now, g->batch_at, GD_QUIET_MS);
+        sooner(left, now, g->batch_at, GD_QUIET_MS);
         sooner(left, now, g->check_at, often);
     }
     settle(g);
@@ -1120,14 +1127,14 @@ static int work(GdDoc *g, u32 now, int idle, u32 *left)
         more = doc_idle(g->d);
         if (more)
             g->step_at = now;
-        else if (doc_saving(g->d) && (doc_save_error(g->d) != GE_OK ||
-                                      passed(now, g->step_at, GD_STUCK_MS))) {
-            /* It waits for nothing any more: in one go, or later again. */
-            rc = doc_save_error(g->d);
-            if (rc == GE_OK)
-                rc = doc_finish(g->d);
-            if (rc != GE_OK)
-                (void)not_saved(g, rc);
+        else if (doc_saving(g->d) && doc_save_error(g->d) != GE_OK)
+            (void)not_saved(g, doc_save_error(g->d));
+        else if (doc_saving(g->d) && !can_wait(g))
+            (void)save_begin(g);
+        else if (doc_saving(g->d)) {
+            /* The changes have overtaken it. */
+            g->saving = 0;
+            g->try_at = now + GD_AGAIN_MS;
         }
         settle(g);
         if (g->waiting > 0)

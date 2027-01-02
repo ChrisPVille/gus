@@ -143,7 +143,6 @@ static void t_no_resume(void)
     TRY(1, first - 1);
     TRY(0, 0);
     TRY(2, end + 100);
-#undef TRY
     CHECK(xf_s == was && doc_journal_end(xf_d) == end);
     /* Where the next one begins is a place, too, also if there is none. */
     CHECK_EQ(doc_srv_resume(&xf_s, xf_d, &xf_sv_host, NULL, 0, first, slots, 3),
@@ -151,6 +150,10 @@ static void t_no_resume(void)
     CHECK_EQ(doc_srv_rev(xf_s), 2);
     CHECK_EQ(doc_srv_oldest(xf_s), 0);
     doc_srv_close(xf_s);
+    /* But not if the file lacks something: then there was one. */
+    TRY(2, end);
+    CHECK_EQ(doc_save(xf_d), GE_OK);
+    end = doc_journal_end(xf_d);
     CHECK_EQ(doc_srv_resume(&xf_s, xf_d, &xf_sv_host, NULL, 2, end, slots, 3),
              GE_OK);
     CHECK_EQ(doc_srv_rev(xf_s), 2);
@@ -158,6 +161,7 @@ static void t_no_resume(void)
     CHECK_EQ(doc_srv_seq(xf_s, 1), slots[1].seq);
     doc_srv_close(xf_s);
     xf_s = NULL;
+#undef TRY
     doc_close(xf_d);
     /* Somebody has changed it without a server. */
     srv_path(path, 0);
@@ -286,6 +290,61 @@ static void t_half(void)
     xf_close();
 }
 
+/* Memory is missing when a step of a save puts back what came since: what the clients
+ * were told of is not taken back, and another start has it all. */
+static DocType poor;
+static int fails_after;                 /* so many go well yet; 0: all do */
+
+static int poor_apply(void *m, const u8 *p, u16 n)
+{
+    if (fails_after == 1)
+        return GE_NOMEM;
+    fails_after -= fails_after > 1;
+    return ed_doctype_write.apply(m, p, n);
+}
+
+static void t_lost(void)
+{
+    static XfType type;
+    DocMsg m;
+    u32 base, end;
+    int i;
+
+    poor = ed_doctype_write;
+    poor.apply = poor_apply;
+    type = plain;
+    type.type = &poor;
+    for (i = 0; i < 2; i++) {
+        xf = &type;
+        xf_strict = 1;
+        CHECK(xf_open(2));
+        base = doc_srv_off(xf_s, 0);
+        one(0, "a");
+        CHECK_EQ(doc_save_begin(xf_d), GE_OK);
+        one(1, "b");
+        end = doc_journal_end(xf_d);
+        fails_after = 2;                /* "b" goes, and does not come back */
+        if (i == 0)
+            while (!doc_srv_lost(xf_s) && doc_idle(xf_d))
+                ;
+        else
+            (void)doc_finish(xf_d);
+        CHECK(doc_srv_lost(xf_s));
+        CHECK_EQ(doc_journal_end(xf_d), end);
+        fails_after = 0;
+        memset(&m, 0, sizeof m);
+        m.kind = DOC_M_OP;
+        m.seq = 99;
+        CHECK_EQ(doc_srv_msg(xf_s, 0, &m), GE_NOMEM);
+        CHECK_EQ(doc_journal_end(xf_d), end);
+        srv_ends();
+        CHECK_EQ(srv_again(0, base), GE_OK);
+        CHECK_EQ(doc_srv_rev(xf_s), 2);
+        settle("ba");
+        xf_close();
+    }
+}
+
 #define HEAP 300000UL
 
 int main(void)
@@ -296,6 +355,7 @@ int main(void)
     GT_RUN(t_no_resume);
     GT_RUN(t_given_up);
     GT_RUN(t_half);
+    GT_RUN(t_lost);
     CHECK_EQ(mem_check(), GE_OK);
     mem_shutdown();
     return GT_END();

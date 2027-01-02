@@ -34,19 +34,18 @@
 #define GD_CHECK_MS 60000UL     /* at the latest after this, or */
 #define GD_SLOW_MS 300000UL     /* this, if it took more than */
 #define GD_SLOW_SUM 100
-#define GD_HELD_SUM 500         /* this much: no CHECK either when it is quiet */
-#define GD_HELD_FILE 16384UL    /* that is assumed of a longer file */
 #define GD_SAVE_MS 30000UL      /* quiet for so long: saved */
 #define GD_SAVE_REVS 200        /* or after so many batches: these a crash leaves to
                                  * be done once more */
-#define GD_COPY_OLD 128         /* a first copy may be so many behind */
+#define GD_SAVE_MOST 1000       /* and with so many it is not put off any more */
+#define GD_AGAIN_MS 10000UL     /* a save that changes overtook: begun again */
+#define GD_COPY_OLD 256         /* a first copy may be so many behind */
 #define GD_UNLOAD_MS 60000UL    /* so long a document stays that nobody has open */
 #define GD_RESERVE 65536UL      /* memory that loading a document has to leave, */
 #define GD_RESERVE_PART 8       /* or this part of all if that is less */
 #define GD_TELL_MS 1000UL       /* between two PROGRESS */
 #define GD_BREATH_MS 200UL      /* so long a document is loaded before the others get
                                  * a turn of the loop */
-#define GD_STUCK_MS 5000UL      /* a save in steps that goes on no more: in one */
 #define GD_END_MS 10000UL       /* for saving at the end, all together */
 #define GD_EVERY 64             /* revisions between two places in .gx */
 #define GD_STEP_MS 250UL        /* so long a save waits for a moment without other work */
@@ -222,7 +221,7 @@ typedef struct GdDoc {
     u8 changed;                 /* in this turn: to be written */
     i16 dead;                   /* why it is not served any more, or 0 */
     u8 dirty;                   /* written, not forced */
-    u8 slow;                    /* its checksum takes long: 1, or 2 too long */
+    u8 slow;                    /* its checksum takes long */
     u8 from;                    /* the slot whose batch is being handled */
     u8 crc_ok;
     u8 saving;                  /* a save in steps is under way */
