@@ -508,3 +508,9 @@ A general rule, for what exists and for all that Phase 3 adds:
 - Deferred to a later phase: changing a password from a client (the PASSWORD message of [phase3/server.md](../phase3/server.md) 2.3), and any change of users, groups or administrators asked for over TCP or a serial line.
 - Until then a password is set and changed at the server's machine, with the `gusd` commands, by an administrator (or by other means outside GUS).
 - What is built of the PASSWORD message (its coding and the functions of the login layer, with their tests) stays in the tree and is not used: `gusd` answers it with an error on every link, and the client has no dialog for it. ADMIN is accepted on the Unix socket of the server's machine only.
+
+## A merge says what it was based on (owner, 2027-01-02)
+
+- Found by transform step 10: after being away, a client's merged batch is based on the newest revision, so the server sees no conflict when it writes over a cell that a colleague had changed meanwhile and the server had acknowledged. The copies agree, but the colleague is not told ([phase3/transform.md](../phase3/transform.md) 8.4; `t_docsync marks 2 1 700137`).
+- Decided: a batch says from which revision the work in it really is, and the server sends the notes to those whose work it replaces ("B7 WAS OVERWRITTEN by bob"). A small addition to OP in the wire protocol. Nobody loses work without being told.
+- Also agreed the same day: the three measures that contain the server's load time after a crash (read the journal from the last saved point; save after 200 batches, not 1,000; replay in steps with a progress note).
