@@ -134,8 +134,9 @@ typedef struct DocXf {
  * GE_OK, or DOC_XF_REFUSE: the two do not go together and the later one's
  * batch has to be refused; or an error (GE_FORMAT, or GE_TOOBIG if it needs
  * more than `room` bytes of work). Then note may have been called all the same,
- * and the caller forgets what it was told. An error of emit is passed on. No heap, no static data, at most 300 bytes of automatic
- * variables. Lists of operations: docxf.h. */
+ * and the caller forgets what it was told. An error of emit is passed on. No
+ * heap, no static data, and the stack as docs/CODING.md has it. Lists of
+ * operations: docxf.h. */
 typedef int (*DocTransform)(const u8 *a, u16 an, u8 aflags,
                             const u8 *b, u16 bn, u8 bflags, DocXf *x);
 
@@ -322,7 +323,10 @@ u32 doc_revision(const Doc *d);         /* operations applied, ever */
 /* Applies a bare (or full) operation: completes it, applies it to the
  * model, appends it to the journal buffer, records it for undo, and tells
  * the listeners. GE_PERM on a read-only document. On any error the model
- * is unchanged. */
+ * is unchanged. An operation of more than 4,096 bytes in full takes 8 KB of
+ * memory for the time of the call: GE_NOMEM. Up to that none is needed, but
+ * for what the model takes; only the inverse of a change of attributes may be
+ * that much longer. Undo and redo are the same. */
 int doc_apply(Doc *d, const u8 *op, u16 n, int flags);
 /* Undo / redo one step (a run of operations joined with DOC_JOIN).
  * GE_NOTFOUND when there is nothing to undo or redo. Undo is unlimited

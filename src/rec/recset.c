@@ -197,6 +197,129 @@ RecNo rec_next(const RecSet *s, RecNo no)
     }
 }
 
+/* ================= ids for new records ================= */
+
+int rec_any(const RecSet *s, u32 id, u16 n)
+{
+    const RecSlot *t;
+    u16 from, k;
+    int found = 0;
+
+    if (id >= s->next)
+        return 0;
+    for (from = 0; from < s->top && !found; from = (u16)(from + REC_PAGE)) {
+        k = (u16)GUS_MIN(REC_PAGE, (u16)(s->top - from));
+        t = (const RecSlot *)mem_lock(PAGE(s, from));
+        for (; k > 0 && !found; k--, t++)
+            found = t->id - id < n;
+        mem_unlock(PAGE(s, from));
+    }
+    return found;
+}
+
+void rec_grant_only(RecSet *s, int on)
+{
+    s->granted = (u8)(on != 0);
+    s->ngrants = 0;
+}
+
+int rec_grant(RecSet *s, u32 first, u32 n)
+{
+    RecGrant *g = s->grant;
+    u16 i;
+
+    if (first == 0 || n == 0 || first >= REC_ID_LIMIT ||
+        n > REC_ID_LIMIT - first)
+        return GE_RANGE;
+    for (i = 0; i < s->ngrants; i++)
+        if (first < g[i].at + g[i].n && g[i].at < first + n)
+            return GE_EXISTS;
+    for (i = 0; i < s->ngrants && g[i].at + g[i].n != first; i++)
+        ;
+    if (i == REC_GRANTS)
+        return GE_TOOBIG;
+    if (i == s->ngrants) {
+        g[i].at = first;
+        g[i].n = 0;
+        s->ngrants++;
+    }
+    g[i].n += n;
+    s->granted = 1;
+    return GE_OK;
+}
+
+u32 rec_grant_left(const RecSet *s)
+{
+    u32 n = 0;
+    u16 i;
+
+    for (i = 0; i < s->ngrants; i++)
+        n += s->grant[i].n;
+    return n;
+}
+
+/* The first n ids of a grant are gone. */
+static void grant_cut(RecSet *s, u16 i, u32 n)
+{
+    RecGrant *g = &s->grant[i];
+
+    g->at += n;
+    g->n -= n;
+    if (g->n > 0)
+        return;
+    s->ngrants--;
+    memmove(g, g + 1, (s->ngrants - i) * sizeof *g);
+}
+
+int rec_ids_one(RecSet *s, u32 *id)
+{
+    *id = s->next;
+    if (!s->granted)
+        return GE_OK;
+    /* None is in use, if whoever granted them made no mistake. */
+    while (s->ngrants > 0 && rec_any(s, s->grant[0].at, 1))
+        grant_cut(s, 0, 1);
+    if (s->ngrants == 0)
+        return GE_NOIDS;
+    *id = s->grant[0].at;
+    return GE_OK;
+}
+
+int rec_ids_bulk(RecSet *s, u32 *end, u32 *id, u32 *n)
+{
+    const RecGrant *g = s->grant, *best = NULL;
+    u16 i;
+
+    *id = s->next;
+    *n = 0xFFFFFFFFUL;
+    if (!s->granted)
+        return GE_OK;
+    /* The same as before, which can have got longer; or what follows it. */
+    for (i = 0; i < s->ngrants; i++, g++)
+        if (*end == 0 ? best == NULL || g->n > best->n
+                      : (*end > g->at && *end <= g->at + g->n) ||
+                            (*end == g->at && best == NULL))
+            best = g;
+    if (best == NULL)
+        return GE_NOIDS;
+    *id = best->at;
+    *n = best->n;
+    *end = *id + *n;
+    return GE_OK;
+}
+
+void rec_ids_used(RecSet *s, u32 id, u16 n)
+{
+    const RecGrant *g = s->grant;
+    u16 i;
+
+    for (i = 0; i < s->ngrants; i++, g++)
+        if (id - g->at < g->n) {
+            grant_cut(s, i, GUS_MIN(id - g->at + n, g->n));
+            return;
+        }
+}
+
 /* ================= chunks ================= */
 
 /* Bytes a record of n bytes takes, with one behind it. */

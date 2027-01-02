@@ -6,6 +6,7 @@
 #include "ca_rule.h"
 
 static CaEdit ed;
+static int moved;               /* change() has moved cells */
 
 static void where(FmRange *r, u16 rows, u16 cols)
 {
@@ -111,6 +112,7 @@ static int change(void)
         if (tc_rnd(3) == 0)
             at.sheet = tc_b->order[tc_rnd(tc_b->nsheets)];
         ca_move(&ed, &r, &at);
+        moved = 1;
         break;
     case 5:
         ca_fill(&ed, &r, tc_rnd(2));

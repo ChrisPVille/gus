@@ -86,6 +86,14 @@ ones. A file in another order is read too, it only opens more slowly. If the
 sort fields are the first fields and none descends, a sorted file needs no
 sorting at all: schemas should be laid out that way.
 
+Two copies of one document that several people change at a time hold the same
+records, and a file saved from each can still differ: header lines other than
+`%field` are in the order in which they were added there, and `%rev` counts the
+changes each copy has seen. Records do not differ in their order, since the ids
+decide where the sort does not. New ids in such a copy come from ranges that the
+server has granted it, so they do not go up one by one
+(docs/phase3/transform.md, 1.8).
+
 An index beside the file (gri.md) keeps other orders and saves looking through
 the file. It is made anew when it does not belong to the file's bytes.
 

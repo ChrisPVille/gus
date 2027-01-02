@@ -949,6 +949,45 @@ static void test_dialogs(void)
     cw_close();
 }
 
+static void sees_no_number(void)
+{
+    CHECK(dt_sees("until this copy"));
+}
+
+/* A name that is new needs a number, one that is there keeps its own. */
+static void test_names_no_number(void)
+{
+    static const Step add[] = {
+        { 0, "\033n", 0 }, { 0, "nums", 0 }, { 0, "\033d", 0 },
+        { 0, 0, sees_no_number }, { 0, "\r", 0 }, { 0, "\033", 0 }
+    };
+    static const Step again[] = {
+        { 0, "\033n", 0 }, { 0, "nums", 0 }, { 0, "\033d", 0 },
+        { 0, "\033", 0 }
+    };
+    CaBook *b;
+    FmRange r;
+
+    cw_open_tty();
+    new_book();
+    b = cw_win()->d->b;
+    CHECK_EQ(ca_grant(b, "", 0, 0), GE_OK);
+    cw_go("A1:A3");
+    ASKING(add, CHECK_EQ(tui_cmd(CMD_CALC_NAMES, NULL), GE_OK));
+    CHECK_EQ(ca_name_find(b, "nums", 4), -1);
+    CHECK_EQ(ca_grant(b, CA_GRANT_NAME, 7, 1), GE_OK);
+    ASKING(again, CHECK_EQ(tui_cmd(CMD_CALC_NAMES, NULL), GE_OK));
+    CHECK_EQ(ca_name_find(b, "nums", 4), 7);
+    cw_go("B1:B2");
+    ASKING(again, CHECK_EQ(tui_cmd(CMD_CALC_NAMES, NULL), GE_OK));
+    CHECK_EQ(ca_name_find(b, "nums", 4), 7);
+    r = ca_name(b, 7)->r;
+    CHECK_EQ(r.c0, 1);
+    CHECK_EQ(r.r1, 1);
+    drop_book();
+    cw_close();
+}
+
 /* The length and a checksum of a file. */
 static u32 file_sum(const char *path, u32 *crc)
 {
@@ -1119,6 +1158,7 @@ int main(int argc, char **argv)
     GT_RUN(test_bytes);
     GT_RUN(test_keys);
     GT_RUN(test_dialogs);
+    GT_RUN(test_names_no_number);
     GT_RUN(test_help);
     GT_RUN(test_save_cancelled);
     GT_RUN(test_locked);

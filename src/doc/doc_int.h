@@ -123,12 +123,16 @@ int jr_rd_near(JrReader *jr, const Journal *j, u32 off, u32 limit);
 /* Reads the header (a reader opened at offset 0). GE_FORMAT or GE_VERSION if
  * it is not a journal. */
 int jr_rd_header(JrReader *jr, JrHead *h);
-/* Next entry; body holds JR_BODY_MAX bytes. GE_EOF at the limit, GE_FORMAT
- * at a damaged or cut-off entry. */
-int jr_next(JrReader *jr, u8 *body, JrEntry *e);
-/* The same, but takes the CRC of an OP for granted, and gives only its kind
+/* Next entry, in doc_opbuf, which may move for it. GE_EOF at the limit,
+ * GE_FORMAT at a damaged or cut-off entry, GE_NOMEM if it is long and there is
+ * no memory for it: that says nothing about the journal. */
+int jr_next(JrReader *jr, JrEntry *e);
+/* The same, but an operation that is too long for doc_opbuf comes without its
+ * data (n is 0): it needs no memory. */
+int jr_brief(JrReader *jr, JrEntry *e);
+/* As jr_brief, but takes the CRC of an OP for granted, and gives only its kind
  * and place. For counting: quick. */
-int jr_skim(JrReader *jr, u8 *body, JrEntry *e);
+int jr_skim(JrReader *jr, JrEntry *e);
 
 /* Finds the next SNAPSHOT of the present state at or after offset *off: where
  * to go on behind damage. GE_NOTFOUND. */
@@ -246,29 +250,58 @@ struct Doc {
 extern Doc *doc_list;
 extern u32 (*doc_clock)(void);  /* the time of changes and versions; for tests */
 #define JR_WINDOW 512
+/* An entry with an operation as long as DocTake can hold fits, and with any that
+ * Write makes of a key or a piece of a selection. */
+#define OP_SMALL (4096 + 32)
 /* Scratch for one operation or file transfer at a time: there while a Doc is,
- * so that no save fails for want of it. */
+ * so that no save fails for want of it.
+ *
+ * Files and the full operation share a buffer, as they are never in use at the
+ * same time:
+ *   - A full operation is there from DocType.complete or .invert to the end of
+ *     perform(), or while the inverse of one is applied. Neither reads or writes
+ *     a file through io on the way: the journal is written from its own buffer,
+ *     a job from its own, and doc_busy keeps listeners from all that does.
+ *   - Whoever reads a journal through io has the entry in `op` before he needs
+ *     `full`, and seeks again for the next; or applies it from `op`.
+ *   - Models are loaded and saved by DocType.load and .save, which know no Doc
+ *     and so apply nothing. */
 typedef struct DocBufs {
     /* io first, so that it starts at a multiple of 4 as the block does:
      * the checksum and the copies take long words only from there (at
      * offset 522 a save of 224 KB took 12 M cycles longer). The others at
      * even addresses: copying to an odd one takes the 68010 several times
      * as long. */
-    u8 io[8192];            /* the disk takes 1 KB pieces twice as long */
+    union {
+        u8 io[8192];        /* the disk takes 1 KB pieces twice as long */
+        u8 full[DOC_OP_MAX];    /* the full operation being applied */
+    } u;
+    u8 *op;                 /* an entry read back, or an inverse: `small`, or */
+    u16 op_size;            /* a block of JR_BODY_MAX bytes while one is longer */
+    u16 win_len;
     u32 win_off;            /* the part of a journal read last for undo */
     OsFile win_f;           /* -1: none */
-    u16 win_len;
     u8 win[JR_WINDOW];
-    u8 op[JR_BODY_MAX];     /* an entry read back, or an inverse */
-    u8 full[DOC_OP_MAX];    /* the full operation being applied */
+    u8 small[OP_SMALL];
 } DocBufs;
 extern DocBufs *doc_bufs;
-#define doc_iobuf doc_bufs->io
+#define doc_iobuf doc_bufs->u.io
+#define doc_opfull doc_bufs->u.full
 #define doc_opbuf doc_bufs->op
-#define doc_opfull doc_bufs->full
 /* For what works on a journal without a Doc. */
-int doc_bufs_get(void);     /* GE_OK or GE_NOMEM */
+int doc_bufs_get(void);     /* GE_OK, GE_NOMEM, or GE_BUSY for a listener */
 void doc_bufs_put(void);
+/* Makes doc_opbuf JR_BODY_MAX bytes long; what was in it is lost. GE_NOMEM: it is
+ * as it was. */
+int doc_op_grow(void);
+/* Gives that memory back. At the end of whatever may have read a long entry,
+ * when nothing points into doc_opbuf any more. */
+void doc_op_shrink(void);
+/* Where doc_invert puts the inverse. */
+#define IN_FULL 0           /* doc_opfull */
+#define IN_OP 1             /* doc_opbuf, which may move for it */
+/* DocType.invert into one of the buffers; *out: which. */
+int doc_invert(const Doc *d, const u8 *op, u16 n, int in, u8 **out, u16 *len);
 
 /* ---- gusdoc.c, for the other files ---- */
 /* A Doc without a model, a file or a journal. */
@@ -354,9 +387,9 @@ typedef struct DocJob {
 } DocJob;
 
 /* Before an operation of n bytes is applied: sees to it that doc_take_add has
- * room for it, or that there is no d->take any more. buf (DOC_OP_MAX bytes) is
- * overwritten; the operation may lie in the other operation buffer. */
-void doc_take_room(Doc *d, u16 n, u8 *buf);
+ * room for it, or that there is no d->take any more. in: IN_*, the buffer that is
+ * overwritten; the operation may lie in the other one. */
+void doc_take_room(Doc *d, u16 n, int in);
 void doc_take_add(Doc *d, const u8 *op, u16 n);
 /* Gives up what is being written; the temporary file goes. */
 void doc_job_drop(Doc *d);

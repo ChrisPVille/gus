@@ -120,7 +120,7 @@ static int worth(OsFile f, DocUnsaved *u)
         return rc == GE_FORMAT ? 0 : rc;    /* perhaps of a newer GUS */
     do {
         good = made ? base : ops > 0;
-        rc = good && u == NULL ? GE_EOF : jr_skim(&jr, doc_opbuf, &e);
+        rc = good && u == NULL ? GE_EOF : jr_skim(&jr, &e);
         if (rc != GE_OK)
             break;
         if (e.kind == JR_OP)

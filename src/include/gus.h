@@ -78,6 +78,8 @@ typedef long i32;
 #define GE_BUSY (-15)
 #define GE_FULL (-16)       /* the disk is full */
 #define GE_NOTREADY (-17)   /* a printer that is off or has no paper */
+#define GE_NOIDS (-18)      /* no numbers left for new things in a shared
+                             * document until it was connected again */
 
 #define GUS_MIN(a, b) ((a) < (b) ? (a) : (b))
 #define GUS_MAX(a, b) ((a) > (b) ? (a) : (b))

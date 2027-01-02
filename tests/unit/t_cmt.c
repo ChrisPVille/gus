@@ -429,6 +429,33 @@ static void test_damaged(void)
 }
 
 /* Many comments, and no memory left behind. */
+/* A reply whose comment has gone has no range. What was left of one went out of
+ * step with the text, and then neither it nor the reply could be recorded. */
+static void test_orphan(void)
+{
+    TxDoc *d = load("%gus write 1\n\n0123456789\n");
+    TxComment c;
+    u16 n;
+
+    (void)set(d, 1, 0, 2, 3, "what");
+    (void)set(d, 2, 1, 2, 3, "answer");
+    (void)set(d, 3, 0, 9, 10, "other");
+    memset(&c, 0, sizeof c);
+    c.id = 1;
+    (void)apply(d, tx_op_cmt(op, sizeof op, &c));
+    type(d, 8, "x");
+    (void)apply(d, tx_op_delete(op, sizeof op, 1, 7));
+    CHECK_EQ(tx_cmt_get(d, tx_cmt_find(d, 2), &c), GE_OK);
+    CHECK_EQ(c.from, 0);
+    CHECK_EQ(c.to, 0);
+    n = tx_op_add_anchor(op, 0, sizeof op, 2, 1, 2);
+    (void)apply(d, n);
+    c.text = NULL;
+    (void)apply(d, tx_op_cmt(op, sizeof op, &c));
+    CHECK_EQ(tx_cmt_find(d, 2), -1);
+    tx_doc_free(d);
+}
+
 static void test_many(void)
 {
     u32 used = mem_used();
@@ -462,6 +489,7 @@ int main(int argc, char **argv)
     GT_RUN(test_random);
     GT_RUN(test_format);
     GT_RUN(test_damaged);
+    GT_RUN(test_orphan);
     GT_RUN(test_many);
     CHECK_EQ(mem_locks(), 0);
     CHECK_EQ(mem_check(), GE_OK);

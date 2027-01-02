@@ -7,7 +7,7 @@ making design decisions. Where a decision belongs to the owner, section 10
 lists it with a recommendation, and the text before it says which answer the
 rest of the document assumes.
 
-Nothing here is built yet. Section 11 says which rules were checked with a
+Section 9 says in which order it is built. Section 11 says which rules were checked with a
 throwaway model and which are argued on paper only.
 
 Words used:
@@ -99,8 +99,9 @@ typedef int (*DocTransform)(const u8 *a, u16 an, u8 aflags,
 - One side can become no operation, one, or several. That is why the result
   goes through `emit` and not into one buffer.
 - `DOC_XF_REFUSE` is a positive value. A refusal is an answer, not a failure.
-- The function uses no heap and no static data. Its automatic variables stay
-  under 300 bytes. Its working memory is `x->work`, `x->room` bytes for both
+- The function uses no heap and no static data. Its stack follows the house rule
+  (`docs/CODING.md`): arrays of at most 300 bytes, 1,000 for a function. Section
+  5.3 has the whole chain. Its working memory is `x->work`, `x->room` bytes for both
   sides together. If that is not enough it returns `GE_TOOBIG`.
 - On a refusal or an error `note` may already have been called. The caller
   discards those notes.
@@ -158,6 +159,11 @@ from the other adds 1. The depth is limited to 4. Deeper than that returns
 The lists live in one memory block each (section 5.2): records of a length
 (2 bytes), flags (1 byte) and the operation.
 
+An operation of a list can be about something that one before it in the same
+list, or in the other one, has made. What the type's function asks its caller
+(`kind_of`, for text) has to be answered for those things too, not only for
+what the document has (1.5.3).
+
 ### 1.5 Rich text
 
 #### 1.5.1 The operations as they exist
@@ -187,6 +193,12 @@ Paragraph properties are the attribute word of the paragraph mark, tables are
 paragraphs with tabs, footnotes and fields are attributed runs (DR-12). So
 these five components cover every edit, and no pair below is special for them.
 
+Limits are not seen by the transform: 1,000 comments, 64 properties, the
+length of a text. Two additions can each be valid and together be too many. The
+rule is that for records (section 1.7.3): a batch whose apply gives
+`GE_TOOBIG` counts as refused, and a client that cannot apply a REMOTE for this
+reason resyncs (3.6). Step 8 builds it.
+
 #### 1.5.2 The walk: every pair
 
 Both walks are gone through together, over the same old text. `a` is the
@@ -205,7 +217,23 @@ exists.
 Notes.
 
 - **The tie.** Two insertions at one position: the earlier in the server's
-  order stands to the left. There is no other tie in the walk.
+  order stands to the left. There is **one exception**: if only the later one
+  joins an insertion suggested in front of it (`TXA_SUG_INS`, or `TXP_SUG_INS`
+  on a paragraph mark), the later one stands to the left.
+  The reason: the model lets the range of a suggested insertion grow over
+  joining text that is put in exactly at its end, and over no other. So it
+  matters whether something stands between. The counter-example: a suggested
+  insertion has the range 2 to 5. At position 5 `a` inserts a plain `N` and `b`
+  a joining `J`. With `a` always to the left, `a` and then `b'` puts `J` at 6,
+  away from the end: the range stays 2 to 5. But `b` and then `a'` lets the
+  range grow to 2 to 6 first, and `N`, put in at 5, is then inside it: 2 to 7.
+  With the exception both give `J` at 5, `N` at 6 and the range 2 to 6. Neither
+  operation names the suggestion, so 1.5.4 does not help. (The other cure,
+  an ANCHOR for each letter typed in suggest mode, would cost every key and keep
+  typed letters from being joined.)
+- **Style bits** are always set all eight at once, so the rule bit by bit wins or
+  loses a style as one. The code has no special case: with a mask that has only
+  some of them, "as one" would not converge.
 - **Delete against delete** is not a conflict and nobody is told.
 - **Text typed into a range that someone deletes** survives. It stands where the
   deleted range was.
@@ -217,9 +245,11 @@ Notes.
   says.
 - **Length.** A result can be longer than its input, by a few bytes for each
   place where it is cut around the other one's insertion. If it does not fit
-  `TX_OP_MAX`, it is emitted as two or more operations. The cut is made between
-  components. Each further piece starts with a `RETAIN` to its first place in
-  the text as the pieces before it left it.
+  `TX_OP_MAX`, or half of the work that there is, it is emitted as two or more
+  operations. The cut is made between components, or inside a long insertion.
+  Each further piece starts with a `RETAIN` to its first place in the text as
+  the pieces before it left it, and has `DOC_JOIN`. The keyed components stand
+  behind all of the walk, in the last pieces.
 
 #### 1.5.3 The keyed components
 
@@ -240,7 +270,29 @@ deleted stretch goes to its start, and an empty range stays where it is. For
 the joining rule the transform must know whether the comment is a suggested
 insertion. It asks `kind_of`. The kind of a comment never changes after it is
 made. If the comment is made by the other operation itself, its flags are in
-that operation's CMT value.
+that operation's CMT value. In lists, a comment can be made by an operation
+further ahead in one of them: then neither the two operations at hand nor the
+document say what it is. So `kind_of` has to answer for the comments of the
+document and for those that either list makes (`tx_op_cmt_flags()` looks at one
+operation). The random lists of `t_txxf.c` fail if it knows the document only.
+
+What the table does not say:
+
+- A CMT without a value takes the comment out. If the later one does, the earlier
+  one's component is dropped. If the earlier one does and the later sets a value,
+  the comment is there again, with the later one's value and range. If the
+  earlier one does and the later sets only the range, the comment stays out and
+  the ANCHOR is dropped.
+- If one operation has several components about one comment or property, what
+  they come to together counts, and one component is written.
+- A reply has no range of its own. Nothing is added for it under 1.5.4.
+- CMT against CMT: if the two texts differ, `note` is told `TX_LOST_CMT`, with
+  the id (2 bytes, `gus_get16`) and the earlier one's text. Not for a suggestion,
+  whose text nobody has written, and not if one of the two removes the comment.
+  A CMT that only resolves a comment holds its text as well. The transform cannot
+  tell that from a new text, so whoever shows the note should leave it out if
+  the value is the text that the comment had before (the full form in the
+  loser's journal has it).
 
 #### 1.5.4 Ranges that deletions touch: a change to the bare form
 
@@ -260,7 +312,12 @@ co-editing is:
    touches a range if `s <= from <= e` or `s <= to <= e`. With "inside only"
    the model still fails in 5 of 100 pairs. The implementer must check
    `tx_cmts_mark` and `mark_ends` in `txcmt.c` against this and widen them if
-   they are narrower.
+   they are narrower. *Checked:* both are inclusive, with one exception that
+   has to stay for a document that is not shared: when the last characters of a
+   suggested insertion are taken back, its end is not recorded, so that typing
+   and Backspace stay cheap and can be joined. `tx_doc_share(d, 1)` turns the
+   exception off. It has to be called when a document is attached, before the
+   first operation that goes to others.
 3. **After a transform the rule must hold again.** If `b` sets the range of a
    comment (CMT or ANCHOR) and `a` does not name that comment, then `a'` gets
    an ANCHOR for it when a deletion of `a'` touches the range `b` set. The
@@ -285,7 +342,8 @@ shared state:
   and writes its numbers into the operation before it completes and applies it.
   The style number is the low byte of an attribute word and is below 96, so
   it fits the first byte of the varint and the rewrite does not change a
-  length. The implementer must confirm this against `gus_vput`.
+  length. Confirmed: `gus_vput` writes the low seven bits first, and bit 7 of a
+  style number is never set. `tx_op_styles()` serves both directions.
 - The transform copies masks and values and never reads a style number, so it
   can run on operations of either numbering. The server keeps its own.
 - The checksum uses names (section 6.3).
@@ -324,7 +382,7 @@ called **fix-ups** below.
    `CO_REV`: what goes back is turned round when it is made bare.
    A replica where the cells had long contents can need more than
    `DOC_OP_MAX` bytes, or 40 looks, for the full form: `GE_TOOBIG`. Step 8 has to
-   cut such a CELLS or COLS in two before it applies it. SHIFT and PERM hold nothing of
+   cut such a CELLS or COLS in two before it applies it (3.3). SHIFT and PERM hold nothing of
    the model and are their own bare form. Editors may go on building full
    operations; `DocType.bare` drops "before".
 2. **`DOC_DERIVED`**, a new flag of `doc_apply()` (0x04) and of a journal entry
@@ -348,14 +406,10 @@ called **fix-ups** below.
    (`t_code_bytes` in `tests/unit/t_calc_ops.c`) **within one edition**. The
    Lite edition has another version of the code, because it has fewer
    functions: the numbers of the second table of functions (`fmmore.c`) are
-   places in that table, so SUBTOTAL is 126 in Lite and 181 in Full, and a
-   function that Lite does not have is compiled as a name. By the rule above a
-   Lite client therefore opens every workbook of a Full server read-only.
-   Whoever puts the version into the HELLO calls `ca_func_add()` first (making a
-   workbook does): it adds SPARK, and the version is worked out only once.
-   Fixed numbers would cost a byte per function but change the version, and
-   then journals that Lite 0.2.0 left behind could not be read; so this is a
-   question to the owner (section 10, question 12).
+   places in that table. By the rule above a Lite client therefore opens every
+   workbook of a Full server read-only. What differs, what it costs to change
+   and what becomes unreadable then is in 1.6.4; the decision is the owner's
+   (section 10, question 12).
 
 #### 1.6.3 Every pair
 
@@ -384,8 +438,10 @@ later one's value is then the last written on every replica.
 | SHIFT of columns on that sheet, PERM | If the shifted columns lie wholly in front of c0 to c1, the PERM's columns are moved. If they lie wholly behind: both stay. Otherwise refuse |
 | SHIFT of columns on another sheet, PERM | Both stay |
 | SHIFT, PROP of that sheet whose key holds addresses | Refuse. This holds for a fix-up PROP of another batch too. The fix-ups of a SHIFT are in its own batch and never meet it in a transform |
+| SHIFT, PROP of another sheet that names cells by a sheet: its key holds addresses, is not that of a note or a chart, and the value has a `!` | Refuse, on whatever sheet the SHIFT is, a fix-up too. The value holds the name of a sheet and the transform knows only numbers, so it cannot tell whether that sheet is meant |
 | SHIFT, other PROP | Both stay |
 | SHEET, SHEET | Refuse |
+| SHEET, PROP that names cells by a sheet (as above), on any sheet but one that goes | Refuse, a fix-up too. This holds for a new sheet as well: a bare SHEET has a place and a name, which does not say whether the sheet was there before |
 | SHEET that deletes, COLS or PROP on that sheet | The other one is dropped; a PROP is noted. The SHEET gets an operation in front that resets the column or removes the property. Refuse for a PROP with the key "" (a line of the file that was not understood): there may be several, and none can be named |
 | SHEET that deletes, NAME with a range on that sheet | The NAME is not dropped but says "not defined", and so does a NAME behind the SHEET. Dropped, it would leave the name as it was before on one replica, where it may have been on another sheet, and without its text, which formulas show |
 | SHEET that deletes, PERM on that sheet | The PERM is dropped and noted. The SHEET stays as it is |
@@ -453,14 +509,90 @@ Settled by reading and by the random pairs of `t_caxf.c` (step 7).
 
 What converges and is still not good:
 
-- A rule, chart or tool on sheet Two whose text names cells of sheet One, set
-  while a colleague shifts rows of One or renames it, keeps the old
-  address. A refusal for every new PROP with a `!` in it against SHIFT and
-  SHEET would avoid it; not built, because it is not in the table.
+- A formula, rule or tool that points to cells which a colleague moves (cut and
+  paste) at the same moment points to the old place. A move is a CELLS with
+  fix-ups; there is no operation that says "moved".
 - A formula with a name that a colleague defines at the same moment stays
   `#NAME?` until it is entered again.
 - Two users who define the same new name at the same moment get two numbers
-  with one text. Formulas find the lower one.
+  with one text. Formulas find the lower one. Step 8 can do better: 3.4.
+
+The refusal for rules and tools that name cells of another sheet: without it the
+replicas converge, but the rule looks at the old address, or at a sheet that is
+not called so any more. It is refused more often than needed:
+
+- A cross table, a what-if table and a query always write the sheet, even their
+  own.
+- Fix-ups count, since a fix-up knows only the change of its own step. So in a
+  workbook with a rule on One that names Two, a row put into Two and a row put
+  into a third sheet at the same moment are refused, which are let through
+  otherwise.
+- An undo that brings such a rule back is a PROP like any other. A colleague's
+  new row on any sheet since makes it impossible (2.2).
+
+Notes and charts
+are left out: the cells of a chart are on its own sheet, and a `!` in a note or a
+title is text.
+
+**Formula code of the Lite edition (question 12).** What is now:
+
+| Functions | Table | Number in Full | Number in Lite |
+|---|---|---|---|
+| The first 126 | `builtin[]` in `src/form/fmfunc.c`, no `#if` | 0 to 125 | the same |
+| `IF` | `fm_if_def` | `FN_IF` | the same |
+| ACOSH to SLOPE, 55 functions | `more[]` in `src/form/fmmore.c`, within `#ifdef GUS_FULL` | 126 to 180 | none |
+| SUBTOTAL | `more[]`, outside of the `#ifdef` | 181 | **126** |
+| SUMIFS to YEARFRAC, 8 functions | `more[]`, within `#ifdef GUS_FULL` | 182 to 189 | none |
+| SPARK | `src/calc/cafunc.c`, which is in `FULLONLY` of `tools/mk/full.mk`; `ca_func_add()` | 190 | none |
+
+- So one number differs, that of SUBTOTAL, because the number is
+  `MORE_FIRST` plus the place in a table that is shorter in Lite. The other 64
+  functions have no number in Lite: their name is compiled as `OP_BADFUNC`.
+- `fm_code_version()` is a checksum of `CODE_VERSION` and all names in the
+  tables: 50825 in Full, 35997 in Lite. Both are the same in 0.2.0-alpha1,
+  0.2.0-alpha2 and now. Even with one number for SUBTOTAL the versions would
+  differ.
+
+What one version for both costs. Recommended: Lite keeps the whole rows of
+`more[]`, and those it does not have give `#NAME?` in place of a call.
+
+- On DOS 63 rows of 17 bytes, 1,071 bytes, in the overlay section of `fmmore`,
+  nothing resident; and a row for SPARK in a file that Lite has. The names
+  are needed in any case: a Lite replica that gets `OP_FUNC 127` from a colleague
+  has to show and save `ADDRESS(...)`. The counts and flags are needed to
+  compile such a formula as Full does.
+- Small changes in `fmmore.c` (a function "not in this edition"), in
+  `fmeval.c` (the error) and in the list of functions in the help, which must
+  not offer them.
+- The numbers and the checksum of Full stay as they are. Those of Lite become
+  those of Full: 50825.
+- Only `MORE_FIRST` 181 for Lite would cost nothing and is not enough: the code
+  would still have functions that Lite can neither name nor save.
+- It also repairs something: code of Lite with `OP_BADFUNC` for ADDRESS would stay
+  `#NAME?` on a Full replica. With the rows it is `OP_FUNC 127` on both.
+
+What becomes unreadable, if Lite changes from 35997 to 50825:
+
+| What | After the change |
+|---|---|
+| A saved `.gc` of Lite 0.2.0 | Nothing is lost. `%code` is another, so its compiled groups are not used and the formulas are compiled from their text (`gc.md`; 61,000 to 140,000 cycles each on the CMMC-68), once, until the next save. The same happens today whenever Full opens a file of Lite, or Lite one of Full |
+| The journal of Lite 0.2.0, work that was not saved when the program or the machine stopped | Lost for the document: each CELLS has the version, also one without a formula, and `apply` gives `GE_VERSION`. The replay stops at the first one. The workbook opens as it was saved, with what came before that entry, and the journal is kept aside under another name, with the message for that |
+| A save of Lite 0.2.0 that was interrupted between its two stages (DR-18) | The same: the file as it was before that save |
+| Earlier versions (History, only in Full) across entries that Lite 0.2.0 wrote | Cannot be shown. Full cannot show them today either |
+| Undo | Not affected: it does not reach back past the opening of the document |
+| Files and journals of Full 0.2.0, on the host and on CMMC-68 | Nothing changes |
+| Texts, slides, record files and notes of both editions | Nothing changes: they hold no compiled formulas |
+
+So what is lost is unsaved work of a workbook on DOS, if the program stopped
+without saving under 0.2.0 and a later version is installed before the workbook
+was opened again. The release notes of 0.2.0-alpha2 asked for the same care
+("save and close all documents before upgrading"). If that is not good
+enough, `apply` can take version 35997 and read number 126 as 181: a
+walk through the code of each cell in `caop` and, in the journal, no other change.
+A guess: 100 to 200 bytes of overlay code.
+
+The change has to be made before the first release that shares workbooks: after
+that the versions are on the wire.
 
 ### 1.7 Record set
 
@@ -473,7 +605,7 @@ From `src/rec/rec_int.h` and `recop.c`. Small letters are bare.
 | `A id bytes` | Adds a record with this id |
 | `D id [bytes]` | Deletes it. The full form has what it deletes |
 | `B id bytes` | Adds many records with the ids from `id` up, one line each |
-| `C id bytes` | Deletes those again. Only the inverse of `B` makes it |
+| `C id bytes` | Deletes those again. Only the inverse of `B` makes it. In the bare form only the number of lines counts; completing it puts in what the records hold now, which a colleague may have changed since. Otherwise taking back a `C` (3.6) would bring back old values |
 | `s id field new`, `S id field old new` | Sets one column of a record |
 | `p key new`, `P key old new` | Sets a header line |
 | `f i new`, `F i old new` | Sets the definition of field i. Old empty: the field is added at the end. New empty: the last field is removed, which only the inverse of an addition does |
@@ -485,16 +617,55 @@ is the small letter; of `D` it is the id alone.
 
 | Pair | Result |
 |---|---|
-| A or B, A or B with an id in common | Cannot happen: ids come from grants (section 1.8). If it does: refuse |
-| D, D same id | The later is dropped. Not noted |
+| A or B, A or B with an id in common | Refuse. New ids come from grants (section 1.8), so this happens only when two users both take back that they deleted the same record: each undo is an `A` with the old id |
+| D, D same id | Both become nothing. Not noted |
 | D or C, S of a record it deletes | The S is dropped, in either order: delete beats update. Noted with the lost value |
 | S, S same id and field | Later wins. Noted unless both set the same |
-| C, D of a record in C's range, D the earlier | Refuse: a `C` cannot leave a record out |
-| C, D of a record in C's range, C the earlier | The D is dropped |
+| C, D of a record in C's range | In either order the D is dropped. The C leaves that record out: it becomes a C for the records before it and a C for those behind it, in one undo step, or only one of them, or nothing |
+| C, C with records in common | Each leaves out the records of the other, in the same way |
 | F, F | Refuse |
 | F that removes the last field, S of that field | Refuse |
-| P, P same key | Later wins. Noted |
+| P, P same key | Later wins. Noted unless both set the same |
 | Any other pair | Both stay |
+
+Three rows were corrected in step 4; without the first two, `t_recxf.c`
+fails:
+
+- "C the earlier: the D is dropped" said nothing about the C, and does not
+  converge if the C stays. Smallest example: records 1 and 2; a = `C 1` of both,
+  b = `D 1`. The replica that has done b cannot apply a: record 1 is not there.
+- C against C was not in the table, so that both would have stayed. Smallest
+  example: one record, both sides `C 1`.
+
+- "D the earlier" was refused, since a `C` could not leave a record out. With
+  the same division of the C that pair converges, too. So the undo of an
+  import is not refused because a colleague has deleted one of its records a
+  moment before.
+
+#### 1.7.3 What the transform cannot see
+
+- **Limits.** Two changes can fit one by one and not together: a record over
+  7,800 bytes, 8,000 records, the header. Every replica gets the same
+  `GE_TOOBIG` from the second one. The server has to treat an operation of a
+  batch that it cannot apply as a refusal of the batch, and a client that
+  cannot apply a REMOTE for this reason has to resync (3.6).
+- **Two header lines with the same key.** No operation makes them, but a file
+  edited by hand can have them. An operation changes the first one. Example:
+  `%note x` twice; a removes `note`, b sets it to `y`. After b and a' there is
+  `y` and the second `x`, after a and b' only `y`. No transform can repair
+  that. A file has to have one line for each key before it is attached (3.5).
+
+#### 1.7.4 What `note` is told
+
+| `what` (`gusrec.h`) | When | Key | Value |
+|---|---|---|---|
+| `REC_LOST_FIELD` | S against a later S of the same field | Id and number of the field, two varints | What the loser had set, as stored |
+| `REC_LOST_RECORD` | S against a deletion | The same | The same |
+| `REC_LOST_PROP` | P against a later P of the same key | The key | The same |
+
+The note has the id of a deleted record and not its name. The loser's own
+replica still has the record until the deletion is applied to it, so a client
+has to look up what to call it ("The card Ada Lovelace") before that.
 
 ### 1.8 Identifiers: no two replicas may make the same one
 
@@ -524,6 +695,12 @@ server, new identifiers are taken from a grant.**
 - Calc: `ca_grant()` and what is with it in `ca_int.h`. Each number is given out
   once, also when the command is cancelled or taken back; the numbers of
   properties must be free on all sheets.
+- Record sets (built): `rec_grant_only()`, `rec_grant()` and `rec_grant_left()`
+  in `gusrec.h`; up to four ranges; `GE_NOIDS` when they are used up. One import
+  (`RecBulk`) takes all its ids from the largest range and never from two,
+  since Cal and Plan count on ids without gaps. Whoever hands a range in again after a
+  restart leaves out what the journal shows as used, also by records that
+  were deleted since.
 - The message that carries grants belongs to ICD-10. Packets carry grants from
   the keeper to the other machine (section 8).
 
@@ -589,8 +766,21 @@ co-editing undo is kept in memory instead, for an attached document only:
   the oldest entries go. So under co-editing undo reaches less far back than
   standalone, and less far the busier the colleagues are. The Undo command
   says "Nothing more to take back" as it does today.
+- When the transform drops the first operation of a `U` step, the first one
+  that is left is applied without JOIN; else it would attach to the step
+  before it.
 - A resync (section 3.6) and a merge after detached work (section 8) empty
   both lists.
+- **Open, for step 8: void suggestions.** A suggestion whose text is all gone
+  stays in the model, void, and an undo brings it back by text and an ANCHOR.
+  A file does not keep void suggestions. So a replica that was loaded from a
+  snapshot does not know it: it gets the text, ignores the ANCHOR, and the
+  suggestion is missing there. Recommendation: an undo that would set the range
+  of a void suggestion sends it whole, as a CMT with its value, in place of the
+  ANCHOR. Then it works for every replica however it was loaded, and the
+  snapshot stays an ordinary `.gw` file. The other way, a snapshot with a list of
+  the void suggestions behind it, needs a form of its own and does not help a
+  replica that loads the file after a crash. Redo needs the same.
 - The argument that the list stays exact: carrying `U` over `R` is one TP1
   square. Its two paths are "my operation undone, then R as transformed" and
   "R, then my undo as transformed". The second is what the document did. So
@@ -670,6 +860,22 @@ keeps the blocks bounded whatever the link does.
 
 ### 3.3 Events
 
+**Attach.** Before the first operation that goes to others, and before a replica
+applies the first one from others:
+
+1. Text: call `tx_doc_share(d, 1)`. From then on a full operation names every
+   range that its deletions touch, and only then is its bare form fit for the
+   wire (1.5.4). The same after each load of the model while attached, such as
+   a reload from the snapshot: the flag is not in the file. Operations that were
+   journaled before that do not go to others as they are; work done before the
+   document was shared goes as the snapshot.
+2. Calc: the workbook must be made, or `ca_func_add()` called, before anything
+   calls `fm_code_version()` for the HELLO of ICD-10. It adds SPARK, and the
+   version is worked out once, at the first call (1.6.2, point 4; question 12).
+3. Text: give `DocXf` a `kind_of` that looks in the document first, then in both
+   lists with `tx_op_cmt_flags()` (1.4, 1.5.3): a comment can be made by an
+   operation of a list that this replica has not applied yet.
+
 **A local operation was applied** (a listener, origin LOCAL, UNDO or REDO; the
 operation comes in full form).
 
@@ -707,7 +913,15 @@ each operation `x`, in order:
 3. Give `x` the local style numbers. Apply what `x` has become with
    `doc_apply()`, origin `DOC_FROM_REMOTE`, flag `DOC_NOUNDO`: it is completed
    against this model and journaled with the author and the REMOTE flag. The
-   listeners move cursors and selections as they do for any operation.
+   listeners move cursors and selections as they do for any operation. A note
+   about a deleted record has only its id, so look up its name before this
+   (1.7.4). If `x` does not fit (`GE_TOOBIG`, 1.7.3), resync (3.6).
+   Not so if it is `complete()` that says `GE_TOOBIG` of a bare CELLS or COLS of
+   Calc: then only its full form is too long, because here the cells hold more
+   than they did where it was made (1.6.2, point 1). Cut it in two between
+   two cells, complete and apply the halves one after the other, the second
+   with `DOC_JOIN`, and cut again if needed. The operation as it is counts for the
+   lists and the wire.
 4. Append it to the undo list as `R`, and to the redo list if that is not
    empty.
 
@@ -736,7 +950,13 @@ For OP(base, seq, operations) from client `c` on a document at revision `n`:
    role (SY-13), or an operation fails to apply: answer NAK. Nothing was
    changed: operations are applied only after all of them were transformed and
    checked (`tx_op_validate` and the like), and if one fails to apply all the
-   same, those before it are taken back with their inverses.
+   same, those before it are taken back with their inverses. `GE_TOOBIG`
+   (1.7.3) is such a failure: the whole batch counts as refused. But a bare
+   CELLS or COLS whose full form is too long is cut in two, as in 3.3.
+   Calc, open for this step: a NAME whose text another number already has. Two
+   users have defined the same new name at the same moment, each with a number
+   of a grant, which the transform cannot see (1.6.4). Recommendation: NAK, "NAME
+   has just defined rate, too"; only the server needs to look.
 5. Apply each operation (completed against the server's model), journal the
    batch as revision `n + 1` with author and time.
 6. ACK to `c`; REMOTE to every other client of the document, with the
@@ -764,6 +984,14 @@ replayed and the model is as it was. Then, before the document is attached:
    the ACK of 3.3: drop the batch from `own` and apply nothing, the model has
    it. Every other revision is handled as a REMOTE.
 5. Go on as after detached work (section 8.3) with what is left in `own`.
+
+A grant that is handed in again after a restart leaves out the ids that the
+journal shows as used, also by records deleted since (1.8).
+
+When a record set is attached for the first time, header lines with a key that
+an earlier line has are taken out, as an ordinary change before the first
+revision; the first line of each key stays, the one that is read and changed
+(1.7.3).
 
 ### 3.6 Resync: taking back what was refused
 
@@ -806,11 +1034,12 @@ go), each with the lost value so that it can be put back by hand.
 | A user types into a cell's edit line while another writes the cell | Nothing is lost yet: the edit line is not an operation. The cell shows the colleague's value behind the line | In the status line while the line is open: "NAME has changed this cell. Enter replaces it" |
 | One deletes a row or column, another writes into it | The deletion wins. The written cells are dropped | "Row 7 was deleted by NAME. Your entry in B7 was not kept (was: 1,250)" |
 | One deletes a sheet, another changes it | The deletion wins | "Sheet Costs was deleted by NAME. 3 of your changes were not kept" |
-| Two row, column, sheet or sort commands on one sheet at the same moment; a sort on any sheet and rows in or out on any; parts of one array formula changed in two ways; a note, rule, chart or hidden-row change on a sheet whose rows or columns change at the same moment | The later is refused and taken back (section 3.6) | "NAME changed the rows of this sheet at the same moment. Your last 2 changes were taken back. Please make them again" |
+| Two row, column, sheet or sort commands on one sheet at the same moment; a sort on any sheet and rows in or out on any; a rule, a cross table, what-if table or query that names cells of another sheet, and rows, columns or a sheet changed anywhere; parts of one array formula changed in two ways; a note, rule, chart or hidden-row change on a sheet whose rows or columns change at the same moment | The later is refused and taken back (section 3.6) | "NAME changed the rows of this sheet at the same moment. Your last 2 changes were taken back. Please make them again" |
 | One deletes a record, another changes it | Delete beats update (specification) | "The card Ada Lovelace was deleted by NAME. Your change of Phone was not kept (was: 555 0100)" |
 | Two change one field of one record | The later wins | "Phone of Ada Lovelace: NAME's entry replaced yours (was: 555 0100)" |
 | Two change the fields of a record set at the same moment | The later is refused | "NAME changed the fields at the same moment. Your change was taken back" |
 | Two set one document property, one name, one sheet property | The later wins | "Print range: NAME's setting replaced yours" |
+| Two write the text of one comment | The later wins, with its range | "Your text of a comment was replaced by NAME's (was: see page 4)" |
 | Two set one column's width | The later wins | Nothing |
 | Two format the same text differently | The later wins, bit by bit | Nothing |
 | One deletes text another types into | The typed text stays, at the place of the deletion | Nothing |
@@ -881,9 +1110,26 @@ left out of a client that co-edits.
 
 ### 5.3 Stack
 
-The pairwise functions keep their automatic variables under 300 bytes and call
-nothing that recurses. `lists()` recurses to depth 4 at most with frames under
-64 bytes. Scratch is the caller's `work`.
+The pairwise functions follow the house rule (300 bytes for an array, 1,000 for a
+function) and call nothing that recurses. `lists()` recurses to depth 4 at
+most. Scratch is the caller's `work`.
+
+The DOS stack has 6,144 bytes, and the deepest use seen is 3,792
+([dosmem.md](dosmem.md)). Worked out from the compiled code for DOS (bytes pushed
+and reserved at each call; not measured in a run):
+
+| From | Deepest chain | Bytes |
+|---|---|---|
+| `tx_op_transform()` | moving the range of a comment, down to the reading of a number | 664 |
+| `doc_xf_lists()` over it, lists not nested | | 884 |
+| The same at depth 4 | three more frames of 54 | about 1,050 |
+| `tx_op_complete()`, `tx_op_apply()` of what came out | after the transform, not inside it | 524, 500 |
+
+What the overlay manager keeps for a call from one section into another is not
+in these figures. Step 8 calls this from the event loop, when a message has
+arrived, where little is on the stack. Even on top of the deepest use seen it
+would come to about 4,850, which leaves 1,300. A buffer for the message must not
+be on the stack.
 
 ### 5.4 Code and overlays on DOS
 
@@ -951,9 +1197,9 @@ At the end of every session, and every 16 steps at a moment made quiet for it
 
    | Type | Covers | Leaves out, because replicas may differ |
    |---|---|---|
-   | Text | Every character and attribute word as `tx_checksum` does, but a paragraph mark's style number replaced by the CRC-16 of the style's name; every comment and suggestion by id with its range, flags, author, time and text; every property | The order of properties (summed, not chained); style numbers; `rev` |
+   | Text | Every character and attribute word as `tx_checksum` does, but a paragraph mark's style number replaced by the CRC-16 of the style's name; every comment and suggestion by id with its range, flags, author, time and text; every property | The order of properties (summed, not chained); style numbers; `rev`; suggestions that are void, which a file does not keep; the range of a reply, which has none of its own |
    | Grid | Every cell by sheet, row and column with value, look as text, and formula as code; names; column settings; properties; the order and names of sheets | Calculated values; look numbers; the order of properties |
-   | Record set | Every record by id with its bytes, summed; header lines; field definitions in their order | The place of a record in the file; `rev`, `next` |
+   | Record set | Every record by id with its bytes, summed; header lines, summed; field definitions in their order; the lines nobody understands | The place of a record in the file, and of a header line; `rev`, `next`; empty columns at the end of a record. A file edited by hand can have those. Setting a field drops them, and taking that back (3.6) does not bring them back |
 
 2. **No operation was ever invalid.** Every `doc_apply()` in the session
    returned `GE_OK`, on the server and on each client. A transform that gives
@@ -1274,7 +1520,7 @@ came for this document" and "the server got this batch".
 | 9 | Replicas may hold properties, and records without a sort, in different order, so two clients' saved files of one document can differ in the order of header lines or records | Accept, and have views of a shared record set always order by id where nothing else decides. Say so in `grf.md` |
 | 10 | Messages of section 4: the loser is told in the status line and the lost value is kept in a list of 32 | Accept; the wording is the owner's |
 | 11 | The server refuses to transform a batch that is more than 256 batches behind and makes the client merge instead | Accept. It keeps a server on a CMMC-68 from doing one slow client's work while four others wait. The number is a starting value |
-| 12 | The Lite edition compiles formulas to another version of the code than Full (1.6.2, point 4). With the rule of question 8 a Lite client can only read the workbooks of a Full server. Leave it so, or give the functions fixed numbers and both editions one version, with unknown functions evaluated as `#NAME?` in Lite? | Fixed numbers, before the first release with shared workbooks. One byte for each function of the second table, and journals that Lite 0.2.0 left unsaved after a crash are not replayed for workbooks (the saved file is read as ever). Otherwise DOS machines cannot take part in Calc |
+| 12 | The Lite edition compiles formulas to another version of the code than Full (1.6.2, point 4). With the rule of question 8 a Lite client can only read the workbooks of a Full server. Leave it so, or give the functions fixed numbers and both editions one version, with unknown functions evaluated as `#NAME?` in Lite? | Fixed numbers, before the first release with shared workbooks. Lite gets the rows of all functions, about 1,100 bytes of overlay code, and nothing changes for Full. Unsaved work on a workbook that Lite 0.2.0 left in a journal after a crash is not recovered by the new version (the saved file is read as ever). Details in 1.6.4. Otherwise DOS machines cannot take part in Calc |
 
 ### Owner's answers (2027-01-01)
 
@@ -1299,20 +1545,30 @@ will.
 | The client and server of section 3 with lists, 2 to 5 clients, random delays | 20,000 sessions, 160,000 batches | No failure after point 3 of 1.5.4 was added; 11 of 100 sessions failed before. That point came from this run |
 | The undo list of 2.2 | The same sessions with undo as 1 step in 10 | No failure: every undo applied, all replicas equal |
 | Grid: CELLS, row SHIFT as the editor makes it (emptying, SHIFT, NAME fix-ups), NAME; the emptying in front, the adjusted NAME behind, fix-ups losing ties; `lists()` | 250,000 random pairs of steps on one sheet of 10 rows | No failure. Without the emptying: an invalid shift. Without the NAME behind: 4.5 of 100 fail. The run also found that an emptying must not get an emptying of its own: the lists never ended |
-| Grid, the C code: all of 1.6.3 with steps as the editor makes them (one to three on each side, steps taken back among them), several sheets, formulas across them, arrays, names, rules, charts, hidden rows | `tests/unit/t_caxf.c`: 100,000 random pairs on each run on the host, 300 on each target; once 3,000,000 more with six other seeds, half of them on a grid of 9 rows and 5 columns. Checksums after both orders, the inverses of all that was applied, and recalculated values of every eighth pair | No failure is left. 9 of 100 pairs are refused, which says more about the generator than about people. Found and repaired: the cell written twice (1.6.4). Found by reading before: sorts against rows, names on a sheet that goes, formulas a SHEET does not adjust |
+
+Checked with the C code:
+
+| Rule | How | Result |
+|---|---|---|
+| Records: 1.7.2 | `t_recxf.c`: each cell by hand; 100,000 random pairs of operations and 20,000 pairs of lists on random sets of up to 20 records, whole models and checksums compared | Three rows were changed (1.7.2), and a `C` had to record what it deletes (1.7.1). Since then no failure |
+| Grid, the C code: all of 1.6.3 with steps as the editor makes them (one to three on each side, steps taken back among them), several sheets, formulas across them, arrays, names, rules, charts, hidden rows | `tests/unit/t_caxf.c`: 100,000 random pairs on each run on the host, 300 on each target; once 3,000,000 more with six other seeds, half of them on a grid of 9 rows and 5 columns, and 1,000,000 after the refusal of rules that name another sheet. Checksums after both orders, the inverses of all that was applied, and recalculated values of every eighth pair | No failure is left. 17 of 100 pairs are refused, which says more about the generator than about people: every rule it makes names the sheet Two. It was 9 before rules and tools that name another sheet were refused. For those a second check: a what-if table still looks at the cells it was made for Found and repaired: the cell written twice (1.6.4). Found by reading before: sorts against rows, names on a sheet that goes, formulas a SHEET does not adjust |
 
 Argued on paper only:
 
-- Everything about records (the rules are keyed and simple, but nothing ran).
 - Grid: the resync, and batches longer than three steps on each side.
 - The joining rule for suggested insertions in range moving, and `kind_of`.
 - Splitting a result at `TX_OP_MAX`.
 - The restart of 3.5, the map of 8.2, the merges of 8.3 and 8.4, packets.
 - Every cost figure in section 5.
 
+Commands of Calc that have no number left to give (1.8): the message is tested for
+new sheets, charts, names, cross tables and what-if tables; for notes and rules
+only the error that leads to it.
+Not tested: a query and the sheet that a link to a file adds (`calink.c`), and
+names that come back with an earlier version (`cahist.c`).
+
 Not settled here, and named where they come up: formula code of the Lite
-edition (1.6.2, question 12); a step whose first operation is dropped in a
-transform, so that the next one, which has `DOC_JOIN`, would join the step before
-it (to be settled with the undo lists of step 8); the ICD-10 messages for grants, notes, NAK,
+edition (1.6.4, question 12); void suggestions in undo (2.2); two users who
+define one new name (3.4); the ICD-10 messages for grants, notes, NAK,
 STALE, named versions and a catch-up made by the map, which this design needs
 but does not lay out.

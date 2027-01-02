@@ -421,7 +421,7 @@ static void test_rest(void)
 
 static ScrDriver sleeper;           /* sleeps when there is no input */
 static u32 key_at, pause_at;
-static int pauses_due, sleeps;
+static int pauses_due, sleeps, naps;
 
 static int sleep_read(ScrEvent *ev, u16 timeout_ms)
 {
@@ -434,7 +434,12 @@ static int sleep_read(ScrEvent *ev, u16 timeout_ms)
         return 1;
     }
     if (timeout_ms > 0) {
-        sleeps++;
+        /* When the machine has other work the loop naps between two slices of
+         * idle work, too (pause_time()): that is no wait for the pause. */
+        if (timeout_ms <= 20)
+            naps++;
+        else
+            sleeps++;
         os_sleep(timeout_ms);
     }
     return 0;
@@ -468,12 +473,13 @@ static void test_pause(void)
     for (i = 0; i < 3; i++) {
         pauses_due = 2;
         CHECK_EQ(tui_step(50), 1);
-        sleeps = 0;
+        sleeps = naps = 0;
         CHECK_EQ(tui_step(700), 0);
         CHECK_EQ(pauses_due, 0);
         CHECK(pause_at - key_at >= OS_TTY_QUIET - 60);
         CHECK(pause_at - key_at <= OS_TTY_QUIET + 120);
-        CHECK(sleeps <= 4);         /* and it sleeps in between */
+        CHECK(sleeps >= 1 && sleeps <= 4);  /* and it sleeps in between, */
+        CHECK(naps <= 4);                   /* not in many small pieces */
     }
     tk_close();
 }

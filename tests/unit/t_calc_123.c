@@ -204,6 +204,50 @@ static void test_array(void)
     cw_close();
 }
 
+static void sees_no_number(void)
+{
+    CHECK(dt_sees("until this copy"));
+}
+
+/* The same without numbers to give, as of a copy that several people change:
+ * a message, and the workbook stays as it was. */
+static void test_tools_no_number(void)
+{
+    static const Step cross[] = {
+        { 0, "\r", 0 }, { 0, 0, sees_no_number }, { 0, "\r", 0 }
+    };
+    static const Step what[] = {
+        { 0, "a1", 0 }, { 0, "\r", 0 }, { 0, 0, sees_no_number },
+        { 0, "\r", 0 }
+    };
+    CaBook *b;
+
+    cw_open_tty();
+    new_book();
+    b = cw_win()->d->b;
+    send("Region\r");
+    send("north\r");
+    send("south\r");
+    cw_go("B1");
+    send("Amount\r");
+    send("5\r");
+    send("7\r");
+    CHECK_EQ(ca_grant(b, "", 0, 0), GE_OK);
+    cw_go("A1:B3");
+    ASKING(cross, CHECK_EQ(tui_cmd(CMD_CALC_CROSS, NULL), CA_RC_NO_NUMBER));
+    CHECK_EQ(b->nsheets, 1);
+    /* a sheet, but no number for the table: the sheet goes again */
+    CHECK_EQ(ca_grant(b, CA_GRANT_SHEET, 5, 1), GE_OK);
+    ASKING(cross, CHECK_EQ(tui_cmd(CMD_CALC_CROSS, NULL), CA_RC_NO_NUMBER));
+    CHECK_EQ(b->nsheets, 1);
+    cw_go("A1:B3");
+    ASKING(what, CHECK_EQ(tui_cmd(CMD_CALC_WHATIF, NULL), CA_RC_NO_NUMBER));
+    CHECK_EQ(ca_tool_next(b, 0, "whatif", 0), 0);
+    CHECK_STR(cw_show("B2"), "5");
+    drop_book();
+    cw_close();
+}
+
 static void test_tools(void)
 {
     static const char *const list[] = {
@@ -350,6 +394,7 @@ int main(int argc, char **argv)
 #ifdef GUS_FULL
     GT_RUN(test_array);
     GT_RUN(test_tools);
+    GT_RUN(test_tools_no_number);
 #endif
     GT_RUN(test_files);
     tk_end();

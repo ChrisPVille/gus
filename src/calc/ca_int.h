@@ -332,7 +332,7 @@ u16 ca_grant_take(const CaBook *b, const char *what);
 u16 ca_grant_left(const CaBook *b, const char *what);
 void ca_grant_end(CaBook *b);           /* as before */
 /* The error when there is no number for something new. ca_changed_rc knows it. */
-#define CA_RC_NO_NUMBER GE_NOTREADY
+#define CA_RC_NO_NUMBER GE_NOIDS
 #define ca_no_number(b) ((b)->grants != NULL ? CA_RC_NO_NUMBER : GE_TOOBIG)
 
 /* DocType.transform and DocType.checksum. Notes: caxf.h. */

@@ -517,6 +517,19 @@ int ca_prop_addressed(const char *key)
     return 1;
 }
 
+/* Whether a property says something about cells of a sheet by its name: a rule
+ * with a formula, or a tool. Which sheet cannot be known here. The '!' of a
+ * note or of a chart, whose cells are on its own sheet, is only text. */
+static int names_sheet(const Side *s)
+{
+    const u8 *const v = s->op + 5 + s->op[2];
+    const u16 n = gus_get16(v - 2);
+
+    return prop_addressed(s) && n != 0xFFFFU && memchr(v, '!', n) != NULL &&
+        (s->op[2] < 5 || (memcmp(s->op + 3, "note", 4) != 0 &&
+                          memcmp(s->op + 3, "chart", 5) != 0));
+}
+
 /* A property of a sheet that goes: the sheet is without it again. */
 static int prop_of_gone(DocXf *x, const Side *p, const Side *q)
 {
@@ -598,7 +611,7 @@ static int shifted(DocXf *x, const Side *p, const Side *q, FmAdjust *adj)
     case CO_PERM:
         return shift_sorted(x, p, q);
     case CO_PROP:
-        if (same && prop_addressed(q))
+        if (same ? prop_addressed(q) : names_sheet(q))
             return DOC_XF_REFUSE;
         break;
     }
@@ -612,6 +625,9 @@ static int resheeted(DocXf *x, const Side *p, const Side *q, FmAdjust *adj)
     adj->kind = FM_ADJ_DELSHEET;
     adj->area.sheet = p->op[1];
     if (q->kind == CO_CELLS && has_source(x, q))
+        return DOC_XF_REFUSE;
+    if (q->kind == CO_PROP && !(GOES(p) && q->op[1] == p->op[1]) &&
+        names_sheet(q))
         return DOC_XF_REFUSE;
     if (!GOES(p))
         return both_stay(x, p, q);

@@ -791,13 +791,12 @@ static void out_cmt(Out *o, const TxDoc *d, u16 id)
 /* Writes the range a comment has. */
 static void record_anchor(Out *o, const TxDoc *d, u16 id)
 {
-    int i = tx_cmt_find(d, id);
-    u32 from = 0, to = 0;
+    TxComment c;
 
-    if (i >= 0)
-        (void)tx_cmt_range(d, i, &from, &to);   /* of whatever kind */
-    out_num(o, from);
-    out_num(o, to);
+    if (tx_cmt_get(d, tx_cmt_find(d, id), &c) != GE_OK)
+        c.from = c.to = 0;
+    out_num(o, c.from);
+    out_num(o, c.to);
 }
 
 /* Adds the ranges of comments that a deletion touches: taking the deletion

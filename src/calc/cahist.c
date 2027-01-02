@@ -110,7 +110,7 @@ static int look_over(Past *t)
     t->from = head.len;
     rc = read_from(&jr, t, t->from);
     while (rc == GE_OK) {
-        rc = jr_next(&jr, doc_opbuf, &e);
+        rc = jr_next(&jr, &e);
         if (rc == GE_FORMAT) {
             t->from = e.off + 1;
             rc = jr_resync(t->j.f, &t->from, t->j.size);
@@ -214,7 +214,7 @@ static int go_back(Past *t)
     for (i = t->moves; i > 0; i--) {
         rc = jr_rd_near(&jr, &t->j, t->move[i - 1], t->j.size);
         if (rc == GE_OK)
-            rc = jr_next(&jr, doc_opbuf, &e);
+            rc = jr_next(&jr, &e);
         if (rc != GE_OK)
             return rc == GE_EOF ? GE_FORMAT : rc;
         if (!follow(&to, e.data, e.n, 1)) {
@@ -276,7 +276,7 @@ static int list(Past *t)
     u16 k = 0;
 
     t->e = &e;
-    while (rc == GE_OK && (rc = jr_next(&jr, doc_opbuf, &e)) == GE_OK) {
+    while (rc == GE_OK && (rc = jr_next(&jr, &e)) == GE_OK) {
         if (e.kind == JR_OP && e.n > 2 && e.data[1] == t->at.sheet) {
             if (moves_cells(e.data)) {
                 if (!follow(&t->at, e.data, e.n, 0))
@@ -325,6 +325,7 @@ int ca_past_open(CaPast **out, Doc *d, const FmCell *at)
             rc = list(t);
         if (t->j.f >= 0 && t->j.f != d->j.f)
             os_close(t->j.f);
+        doc_op_shrink();
     }
     if (rc == GE_OK)
         *out = t->p;

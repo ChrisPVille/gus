@@ -6,6 +6,7 @@
 #include "t_calc.h"
 #include "t_calcrnd.h"
 #include "ca_more.h"
+#include "caop.h"
 #include "caxf.h"
 #include "docxf.h"
 #include <stdlib.h>
@@ -187,7 +188,7 @@ static int more(void)
     at.col = r.c0;
     some_range(range, sizeof range);
     ca_begin(&ed, tc_doc);
-    switch (k = tc_rnd(14)) {
+    switch (k = tc_rnd(15)) {
     case 0:
     case 1:
         id = ca_sheet_free_id(tc_b);
@@ -235,9 +236,16 @@ static int more(void)
         ca_set_prop(&ed, r.sheet, addressed[tc_rnd(3)],
                     tc_rnd(4) ? range : NULL);
         break;
+    case 11:
+        where(&r, 20, 8);
+        ca_tool_key(range, "whatif", ca_tool_new(tc_b, at.sheet, "whatif"));
+        text[0] = 0;
+        ca_tool_range(tc_b, text, sizeof text, "in1", &r);
+        ca_set_prop(&ed, at.sheet, range, text);
+        break;
     default:
         gus_fmt(text, sizeof text, "%u", tc_rnd(5));
-        ca_set_prop(&ed, k == 11 ? CA_BOOK : r.sheet, plain[tc_rnd(4)],
+        ca_set_prop(&ed, k == 12 ? CA_BOOK : r.sheet, plain[tc_rnd(4)],
                     tc_rnd(4) ? text : NULL);
         break;
     }
@@ -278,6 +286,67 @@ static int step(DocOps *to, int *steps)
     }
     recording = 0;
     return to->n > 0;
+}
+
+/* Converging is not enough: a tool that A has made has to look at the cells
+ * that it was made for, wherever B's rows, columns and sheets took them. */
+static struct { u8 sheet; u16 no; FmRange r; } tool[8];
+static u16 ntools;
+
+static int tool_at(u8 sheet, u16 no, FmRange *r)
+{
+    char key[16];
+    const char *text;
+
+    ca_tool_key(key, "whatif", no);
+    text = ca_prop(tc_b, sheet, key);
+    return text == NULL ? GE_NOTFOUND : ca_tool_get(tc_b, sheet, text, "in1", r);
+}
+
+/* Those with numbers of the last grant. */
+static void tools_see(void)
+{
+    u8 sheet;
+    u16 no;
+
+    ntools = 0;
+    for (sheet = 0; sheet < CA_SHEETS; sheet++)
+        for (no = (u16)(20 * (fresh - 1)); ca_sheet(tc_b, sheet) != NULL &&
+                 (no = ca_tool_next(tc_b, sheet, "whatif", no)) != 0; )
+            if (ntools < GUS_COUNT(tool) &&
+                tool_at(sheet, no, &tool[ntools].r) == GE_OK) {
+                tool[ntools].sheet = sheet;
+                tool[ntools++].no = no;
+            }
+}
+
+/* After b and what a has become. 0: one of them looks elsewhere. */
+static int tools_right(const DocOps *b)
+{
+    u8 *op = mem_palloc(DOC_OP_MAX), flags;
+    FmAdjust adj;
+    FmRange r;
+    u16 i, k;
+    int ok = 1, gone;
+
+    for (k = 0; k < ntools; k++) {
+        gone = 0;
+        for (i = 0; i < b->n && !gone; i++) {
+            (void)op_at(b, i, op, &flags);
+            if ((op[0] & 7) == CO_SHEET && op[2] == 255)
+                gone = 1;
+            if ((op[0] & 7) != CO_SHIFT || op[1] != tool[k].r.sheet)
+                continue;
+            ca_shift_adjust(&adj, op[1], op[2], op[3], gus_get16(op + 4),
+                            gus_get16(op + 6));
+            gone = fm_range_adjust(&tool[k].r, &adj) == FM_ADJ_GONE;
+        }
+        if (!gone && (tool_at(tool[k].sheet, tool[k].no, &r) != GE_OK ||
+                      !ca_range_same(&r, &tool[k].r)))
+            ok = 0;
+    }
+    mem_pfree(op);
+    return ok;
 }
 
 static void step_back(int steps)
@@ -337,7 +406,9 @@ static void t_pairs(void)
         s0 = ca_checksum(tc_b);
         if (step(&a, &ua)) {
             sa = ca_checksum(tc_b);
+            tools_see();
             step_back(ua);
+            moved = 0;
             afull = full;
             memset(&full, 0, sizeof full);
             same = ca_checksum(tc_b) == s0;
@@ -349,6 +420,8 @@ static void t_pairs(void)
                     good++;
                     apply_list(&a, &done);
                     x = ca_checksum(tc_b);
+                    if (!moved && ua > 0 && ub > 0)
+                        CHECK(tools_right(&b));
                     if (values)
                         vx = value_sum();
                     unapply(&done);
@@ -713,6 +786,26 @@ static void t_others(void)
     pair("", "P note4 x", "+3", "refused", "", NULL);
     pair("", "P note4 x", "+Two!3", "P|S", "", "");
     pair("", "P note4 x", "~A1:A3 210", "refused", "", NULL);
+    /* what names cells of another sheet: no one can say here which one */
+    pair("", "P cond4 a==Two!B7", "+Two!3", "refused", "", NULL);
+    pair("", "+Two!3", "P cond4 a==Two!B7", "refused", "", NULL);
+    pair("", "P whatif4 in1=Two!B7", ">Two!A", "refused", "", NULL);
+    pair("", "P cond4 a==Two!B7", "T Two Zwei", "refused", "", NULL);
+    pair("", "T Two Zwei", "P whatif4 in1=Two!B7", "refused", "", NULL);
+    pair("", "P cond4 a==Two!B7", "D Two", "refused", "", NULL);
+    /* nor what only follows from a shift */
+    pair("P cond4 range=A1 op=gt a==Two!B7", "+Two!3", "T New", "refused", "",
+         NULL);
+    pair("P cond4 range=A1 op=gt a==Two!B7", "P cond4", "+Two!3", "P|S", "",
+         NULL);
+    pair("", "P cond4 a==Two!B7", "D One", "|pT", "", NULL);
+    pair("", "P cond4 a==Two!B7", "~Two!A1:A3 210", "P|O", "", "");
+    /* not these */
+    pair("", "P cond4 a==B7", "+Two!3", "P|S", "", "");
+    pair("", "P cond4 a==B7", "T Two Zwei", "P|T", "", "");
+    pair("", "P note4 Wow!", "+Two!3", "P|S", "", "");
+    pair("", "P chart4 title=Wow!", "T Two Zwei", "P|T", "", "");
+    pair("", "P header Two!", "+Two!3", "P|S", "", "");
     pair("", "P header x", "~A1:A3 210", "P|O", "", "");
     pair("", "P header x|W C 20", "D One", "|plT", "",
          "a3:0=0");
