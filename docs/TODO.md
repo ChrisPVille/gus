@@ -244,3 +244,4 @@ Steps 1 to 5 are in. Still to do:
 - Try flow control on a real VT100, at 9600 and at 19200 baud: during a long recalculation in Calc, and during a long
   redraw (Page Down held in a full window, smooth scroll on). GUS obeys an XOFF when it next looks at the input; see
   whether characters are lost (the terminal shows a checkerboard character). Accepted until then.
+- The longest key with four sessions open and three at rest (gate G2, users) moves from about 62 to about 104 ms when 512 unused bytes are added to one function of the old code (12 start times each, 2027-01-01). So before-and-after figures for the longest key mean little until this is understood. Not looked into.
