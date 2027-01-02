@@ -383,6 +383,10 @@ void ca_set_name(CaEdit *e, u16 id, const char *name, const FmRange *r)
     ca_flush(e);
     if (e->rc)
         return;
+    if (id == CA_NO_NUMBER) {
+        e->rc = CA_RC_NO_NUMBER;
+        return;
+    }
     memset(&old, 0, sizeof old);
     if (n)
         old = *n;

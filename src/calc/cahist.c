@@ -457,7 +457,7 @@ static void morph_names(CaEdit *e, CaBook *old)
         if (!n->set)
             continue;
         id = ca_name_find(e->b, n->name, (u16)strlen(n->name));
-        ca_set_name(e, id < 0 ? e->b->nnames : (u16)id, n->name, &n->r);
+        ca_set_name(e, id < 0 ? ca_name_free_id(e->b) : (u16)id, n->name, &n->r);
     }
 }
 

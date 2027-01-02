@@ -873,8 +873,17 @@ int ca_chart_new(CaWin *w, const char *arg)
     } else {
         rc = ask(a);
     }
+    if (rc == GE_OK && d->b->grants != NULL) {
+        no = ca_grant_take(d->b, "chart");
+        if (no == CA_NO_NUMBER) {
+            tui_msgbox(tui_str(STR_CA_CALCNAME), tui_str(STR_CA_NO_NUMBER),
+                       TUI_MB_OK);
+            rc = CA_RC_NO_NUMBER;
+        }
+    }
     if (rc == GE_OK) {
-        while (ca_chart_next(d->b, sheet, (u16)(no - 1)) == no)
+        while (d->b->grants == NULL &&
+               ca_chart_next(d->b, sheet, (u16)(no - 1)) == no)
             no++;                       /* the first number that is free */
         rc = store(d, sheet, no, &a->c);
     }

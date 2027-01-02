@@ -390,6 +390,8 @@ int ca_what_dialog(CaWin *w, const char *arg)
     }
     if (no == 0)
         no = ca_tool_new(w->d->b, w->sheet, "whatif");
+    if (no == CA_NO_NUMBER)
+        return ca_changed_rc(w, CA_RC_NO_NUMBER);
     ca_tool_key(key, "whatif", no);
     text = mem_palloc(CA_TOOL_MAX);
     if (text == NULL)

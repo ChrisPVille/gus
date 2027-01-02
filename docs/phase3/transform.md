@@ -318,8 +318,13 @@ called **fix-ups** below.
 #### 1.6.2 Changes to the operations that must come first
 
 1. **A bare form.** `CO_BARE` (0x40) in the first byte: CELLS, SHEET, NAME,
-   COLS and PROP then hold only "after". `op_complete` reads the model and
-   writes the full form, as it does for text. SHIFT and PERM hold nothing of
+   COLS and PROP then hold only "after", and looks are numbered without those
+   of "before". `op_complete` reads the model and
+   writes the full form, as it does for text. A bare operation never has
+   `CO_REV`: what goes back is turned round when it is made bare.
+   A replica where the cells had long contents can need more than
+   `DOC_OP_MAX` bytes, or 40 looks, for the full form: `GE_TOOBIG`. Step 8 has to
+   cut such a CELLS or COLS in two before it applies it. SHIFT and PERM hold nothing of
    the model and are their own bare form. Editors may go on building full
    operations; `DocType.bare` drops "before".
 2. **`DOC_DERIVED`**, a new flag of `doc_apply()` (0x04) and of a journal entry
@@ -327,6 +332,9 @@ called **fix-ups** below.
    fix-up loses every tie against an operation that is not one (below).
 3. **Whole steps.** A new member `u8 whole_steps` of `DocType`, 1 for Calc and
    for record sets: a batch never ends inside an undo step. Text has 0.
+   Not derived are the cells and names that `ca_move()` changes: moving cells
+   says nothing else about where they were, and a helper that lost against the
+   second of two moves would leave formulas that point to neither place.
 4. **Formula code.** CELLS holds compiled code, which is "private to this
    version of the library". So: the HELLO of ICD-10 carries `fm_code_version()`
    and a client whose number differs from the server's opens Calc documents
@@ -343,6 +351,8 @@ called **fix-ups** below.
    places in that table, so SUBTOTAL is 126 in Lite and 181 in Full, and a
    function that Lite does not have is compiled as a name. By the rule above a
    Lite client therefore opens every workbook of a Full server read-only.
+   Whoever puts the version into the HELLO calls `ca_func_add()` first (making a
+   workbook does): it adds SPARK, and the version is worked out only once.
    Fixed numbers would cost a byte per function but change the version, and
    then journals that Lite 0.2.0 left behind could not be read; so this is a
    question to the owner (section 10, question 12).
@@ -356,12 +366,13 @@ later one's value is then the last written on every replica.
 
 | Pair | Result |
 |---|---|
-| CELLS, CELLS | For a cell both write: later wins, `a` drops that cell. Noted (section 4) unless both write the same. Other cells stay |
-| CELLS, SHIFT on the cells' sheet | Rows or columns of the cells are moved as `ca_st_shift` moves them. Formula code in the operation is adjusted with `fm_code_adjust`, the very function `apply_shift` runs on the cells of a workbook. A cell in a deleted row or column, or pushed off the sheet, is dropped and noted. **The SHIFT gets a CELLS in front of it that empties those cells** on the replica that already has them. A cell that was itself an emptying needs none |
+| CELLS, CELLS | For a cell both write: later wins, `a` drops that cell; a fix-up loses against one that is not. Noted (section 4) unless both write the same. Other cells stay. Refuse if only one of the two cells belongs to an array formula, or they belong to arrays of different sizes, and neither is a fix-up: an array with a hole would be left |
+| CELLS with a formula that is not compiled yet (`CE_SOURCE`) against SHIFT, SHEET, NAME, or a PERM that moves it | Refuse: what it refers to is not known. Editors compile first, so this is rare |
+| CELLS, SHIFT on the cells' sheet | Rows or columns of the cells are moved as `ca_st_shift` moves them. Formula code in the operation is adjusted with `fm_code_adjust`, the very function `apply_shift` runs on the cells of a workbook. A cell in a deleted row or column, or pushed off the sheet, is dropped and noted. **The SHIFT gets a CELLS in front of it that empties those cells** on the replica that already has them. A cell that was itself an emptying needs none. The same CELLS writes each formula anew that the opposite shift would not bring back (a reference that dies), as it will be after that: otherwise the inverse of the SHIFT is not exact on that replica. Refuse if the SHIFT cuts an array formula that the CELLS writes (1.6.4) |
 | CELLS on another sheet, SHIFT | Only the formula code is adjusted |
-| CELLS, SHEET that deletes the cells' sheet | The cells are dropped and noted. The SHEET gets an emptying CELLS in front. Code on other sheets is adjusted with `FM_ADJ_DELSHEET` |
+| CELLS, SHEET that deletes the cells' sheet | The cells are dropped and noted. The SHEET gets an emptying CELLS in front. Code on other sheets is adjusted with `FM_ADJ_DELSHEET`, and the SHEET gets a CELLS in front that writes those formulas, too: unlike a SHIFT, a SHEET does not change formulas itself |
 | CELLS, SHEET otherwise | Both stay |
-| CELLS, PERM, cell inside the sorted rows and columns | The cell's row becomes the row its old row went to. Code is treated as `ca_st_permute` treats the code of a cell it moves |
+| CELLS, PERM, cell inside the sorted rows and columns | The cell's row becomes the row its old row went to. Its code stays as it is, as in `ca_st_permute`. Refuse if the cell is of an array formula, or if a reference would leave the sheet; the sort commands refuse both, too |
 | CELLS, NAME or COLS or PROP | Both stay |
 | SHIFT, SHIFT on one sheet | Refuse |
 | SHIFT, SHIFT on two sheets | Both stay |
@@ -369,11 +380,15 @@ later one's value is then the last written on every replica.
 | SHIFT, NAME with a range on that sheet | The NAME's range is adjusted with `fm_range_adjust`; gone: the name becomes undefined. **The SHIFT gets that adjusted NAME behind it** if it differs, so the replica that had the old NAME gets the new one |
 | SHIFT of columns, COLS on that sheet | Column numbers are moved. A column that is deleted is dropped; the SHIFT gets a COLS in front that resets it |
 | SHIFT of rows, COLS | Both stay |
-| SHIFT, PERM on that sheet | If the shifted rows lie wholly above the sorted rows, or the shifted columns wholly beside c0 to c1, the PERM's rows or columns are moved. If they lie wholly below or behind: both stay. Otherwise refuse |
+| SHIFT of rows on any sheet, PERM | Refuse (below) |
+| SHIFT of columns on that sheet, PERM | If the shifted columns lie wholly in front of c0 to c1, the PERM's columns are moved. If they lie wholly behind: both stay. Otherwise refuse |
+| SHIFT of columns on another sheet, PERM | Both stay |
 | SHIFT, PROP of that sheet whose key holds addresses | Refuse. This holds for a fix-up PROP of another batch too. The fix-ups of a SHIFT are in its own batch and never meet it in a transform |
 | SHIFT, other PROP | Both stay |
 | SHEET, SHEET | Refuse |
-| SHEET that deletes, NAME or COLS or PROP or PERM on that sheet | The other one is dropped and noted. For NAME, COLS and PROP the SHEET gets an operation in front or behind that makes the replica which has them as the deleting editor would have left them: the name undefined, the column reset, the property removed |
+| SHEET that deletes, COLS or PROP on that sheet | The other one is dropped; a PROP is noted. The SHEET gets an operation in front that resets the column or removes the property. Refuse for a PROP with the key "" (a line of the file that was not understood): there may be several, and none can be named |
+| SHEET that deletes, NAME with a range on that sheet | The NAME is not dropped but says "not defined", and so does a NAME behind the SHEET. Dropped, it would leave the name as it was before on one replica, where it may have been on another sheet, and without its text, which formulas show |
+| SHEET that deletes, PERM on that sheet | The PERM is dropped and noted. The SHEET stays as it is |
 | NAME, NAME, same number | Later wins. A fix-up loses against one that is not |
 | COLS, COLS | For a column both set: later wins. Not noted |
 | PERM, PERM on one sheet, rows and columns overlapping | Refuse |
@@ -381,10 +396,25 @@ later one's value is then the last written on every replica.
 | PROP, PROP, same sheet and key | Later wins. A fix-up loses against one that is not. Noted if neither is a fix-up |
 | Any other pair | Both stay |
 
+Helpers, that is the operations a SHIFT or a SHEET gets in front or behind, are
+`DOC_DERIVED`. One in front takes over the `DOC_JOIN` of its operation, which
+then has `DOC_JOIN` itself.
+
+Why a sort and rows in or out never go together, not even far apart or on two
+sheets, as an earlier version of this table had it: relative references keep
+their distance in a sort, but what a shift does to a reference depends on the row
+that it points to. The smallest example: B8 has `=B4` (four rows up). One user sorts
+rows 5 to 8 so that row 8 comes to row 5; the other inserts a row at 3. The
+sort first: the formula is in B5 and points to B1, the shift makes that B6,
+still pointing to B1. The shift first: the formula is in B9 and points to B5; the
+sort takes it to B6, and it points to B2. With `=Two!B4` the same happens when the
+row is inserted on the sheet Two. To let both through, the PERM would have to
+carry the rows of all shifts it has met and adjust formulas by them: a
+second adjustment in `ca_st_permute`. Columns do not have the problem.
+
 "A key that holds addresses" is decided by one new function
 `ca_prop_addressed(key)`. It is true for every key of a sheet except a list of
-keys that are known to hold none; the list is made from `caedit.c`
-(`adjust_props`), `ca_rule.h`, `ca_chart.h` and `ca_more.h`. An unknown key
+keys that are known to hold none; the list is in 1.6.4. An unknown key
 counts as holding addresses.
 
 Why fix-ups lose ties: a fix-up is the editor's old value moved to new rows.
@@ -397,15 +427,40 @@ texts in six private formats. Moving those texts inside a transform would mean
 a second copy of that code without a model. A refusal costs the loser one
 command, which is taken back with a message (section 4).
 
-#### 1.6.4 What is not settled for the grid
+#### 1.6.4 What the code says
 
-- **Array formulas.** The editor refuses a shift that cuts an array
-  (`ca_array_cut`). A transform could produce that cut. Until `caarr.c` has
-  been read for it, the rule is: a CELLS that writes an array formula and a
-  SHIFT or PERM on the same sheet refuse each other.
-- **`ca_st_permute` and formula code.** The row for CELLS against PERM assumes
-  that a moved formula keeps its bytes. If the function adjusts them, the
-  transform must do the same. The fuzzer decides.
+Settled by reading and by the random pairs of `t_caxf.c` (step 7).
+
+- **Array formulas.** Each cell of an array tells its place: the first has the
+  size (`OP_MATRIX`), the others how far they are from it (`OP_PART`), and no
+  adjustment touches these numbers. So an array that moves as a whole stays
+  right, and so does one that is deleted as a whole. A SHIFT refuses a CELLS only if
+  it would cut an array that the CELLS writes: at its first row or column,
+  behind the last one it deletes, or where an insertion pushes cells off the
+  sheet. That is the editor's own rule (`ca_array_cut`), decided from the cells of the
+  operation alone. A PERM refuses a cell of an array inside the sorted range, as
+  `ca_permute` does.
+- **`ca_st_permute` does not change formula code.** It copies the bytes: the
+  references keep their distances.
+- **Property keys without addresses**: `header`, `footer`, `page`, `lines`,
+  `protect`, `link`, `freeze`, `calc`, `history`. With addresses: `print`,
+  `titles`, `filter`, and the numbered ones `chart`, `note`, `valid`, `cond`,
+  `sift`, `group`, `cross`, `whatif`, `query`, `hide` and `fold`.
+- **Formula code is the same bytes on all targets, within one edition**: 1.6.2,
+  point 4.
+- **One CELLS may write a cell twice.** The last time counts, and a helper must not
+  bring back an earlier one. The random pairs found that.
+
+What converges and is still not good:
+
+- A rule, chart or tool on sheet Two whose text names cells of sheet One, set
+  while a colleague shifts rows of One or renames it, keeps the old
+  address. A refusal for every new PROP with a `!` in it against SHIFT and
+  SHEET would avoid it; not built, because it is not in the table.
+- A formula with a name that a colleague defines at the same moment stays
+  `#NAME?` until it is entered again.
+- Two users who define the same new name at the same moment get two numbers
+  with one text. Formulas find the lower one.
 
 ### 1.7 Record set
 
@@ -466,6 +521,9 @@ server, new identifiers are taken from a grant.**
   ("No more new records can be added until this copy has been connected").
 - The allocation functions named above take a number from the grant when the
   document has one, and do what they do today otherwise.
+- Calc: `ca_grant()` and what is with it in `ca_int.h`. Each number is given out
+  once, also when the command is cancelled or taken back; the numbers of
+  properties must be free on all sheets.
 - The message that carries grants belongs to ICD-10. Packets carry grants from
   the keeper to the other machine (section 8).
 
@@ -748,7 +806,7 @@ go), each with the lost value so that it can be put back by hand.
 | A user types into a cell's edit line while another writes the cell | Nothing is lost yet: the edit line is not an operation. The cell shows the colleague's value behind the line | In the status line while the line is open: "NAME has changed this cell. Enter replaces it" |
 | One deletes a row or column, another writes into it | The deletion wins. The written cells are dropped | "Row 7 was deleted by NAME. Your entry in B7 was not kept (was: 1,250)" |
 | One deletes a sheet, another changes it | The deletion wins | "Sheet Costs was deleted by NAME. 3 of your changes were not kept" |
-| Two row, column, sheet or sort commands on one sheet at the same moment; a note, rule, chart or hidden-row change on a sheet whose rows or columns change at the same moment | The later is refused and taken back (section 3.6) | "NAME changed the rows of this sheet at the same moment. Your last 2 changes were taken back. Please make them again" |
+| Two row, column, sheet or sort commands on one sheet at the same moment; a sort on any sheet and rows in or out on any; parts of one array formula changed in two ways; a note, rule, chart or hidden-row change on a sheet whose rows or columns change at the same moment | The later is refused and taken back (section 3.6) | "NAME changed the rows of this sheet at the same moment. Your last 2 changes were taken back. Please make them again" |
 | One deletes a record, another changes it | Delete beats update (specification) | "The card Ada Lovelace was deleted by NAME. Your change of Phone was not kept (was: 555 0100)" |
 | Two change one field of one record | The later wins | "Phone of Ada Lovelace: NAME's entry replaced yours (was: 555 0100)" |
 | Two change the fields of a record set at the same moment | The later is refused | "NAME changed the fields at the same moment. Your change was taken back" |
@@ -1241,20 +1299,20 @@ will.
 | The client and server of section 3 with lists, 2 to 5 clients, random delays | 20,000 sessions, 160,000 batches | No failure after point 3 of 1.5.4 was added; 11 of 100 sessions failed before. That point came from this run |
 | The undo list of 2.2 | The same sessions with undo as 1 step in 10 | No failure: every undo applied, all replicas equal |
 | Grid: CELLS, row SHIFT as the editor makes it (emptying, SHIFT, NAME fix-ups), NAME; the emptying in front, the adjusted NAME behind, fix-ups losing ties; `lists()` | 250,000 random pairs of steps on one sheet of 10 rows | No failure. Without the emptying: an invalid shift. Without the NAME behind: 4.5 of 100 fail. The run also found that an emptying must not get an emptying of its own: the lists never ended |
+| Grid, the C code: all of 1.6.3 with steps as the editor makes them (one to three on each side, steps taken back among them), several sheets, formulas across them, arrays, names, rules, charts, hidden rows | `tests/unit/t_caxf.c`: 100,000 random pairs on each run on the host, 300 on each target; once 3,000,000 more with six other seeds, half of them on a grid of 9 rows and 5 columns. Checksums after both orders, the inverses of all that was applied, and recalculated values of every eighth pair | No failure is left. 9 of 100 pairs are refused, which says more about the generator than about people. Found and repaired: the cell written twice (1.6.4). Found by reading before: sorts against rows, names on a sheet that goes, formulas a SHEET does not adjust |
 
 Argued on paper only:
 
 - Everything about records (the rules are keyed and simple, but nothing ran).
-- Grid: columns, COLS, PERM, SHEET, PROP, formulas and `fm_code_adjust`,
-  several sheets, the refusals and the resync.
+- Grid: the resync, and batches longer than three steps on each side.
 - The joining rule for suggested insertions in range moving, and `kind_of`.
 - Splitting a result at `TX_OP_MAX`.
 - The restart of 3.5, the map of 8.2, the merges of 8.3 and 8.4, packets.
 - Every cost figure in section 5.
 
-Not settled here, and named where they come up: array formulas against shifts
-(1.6.4); whether `ca_st_permute` changes formula code (1.6.4); the exact list
-of Calc property keys that hold addresses (1.6.3); whether formula code is the
-same bytes on all targets (1.6.2); the ICD-10 messages for grants, notes, NAK,
+Not settled here, and named where they come up: formula code of the Lite
+edition (1.6.2, question 12); a step whose first operation is dropped in a
+transform, so that the next one, which has `DOC_JOIN`, would join the step before
+it (to be settled with the undo lists of step 8); the ICD-10 messages for grants, notes, NAK,
 STALE, named versions and a catch-up made by the map, which this design needs
 but does not lay out.

@@ -45,7 +45,7 @@ int ca_link_sheets(CaEdit *e, const char *text, u16 *made)
             return GE_FORMAT;
         id = ca_sheet_free_id(e->b);
         if (id < 0)
-            return GE_TOOBIG;
+            return ca_no_number(e->b);
         ca_set_sheet(e, (u8)id, name, e->b->nsheets);
         q = strchr(name, ']');
         *q = 0;
@@ -464,14 +464,16 @@ int ca_query_put(CaEdit *e, const FmCell *to, const char *source,
                  const char *text)
 {
     FmRange none;
+    const u16 no = e->rc == GE_OK ? ca_tool_new(e->b, to->sheet, "query") : 0;
     int rc;
 
+    if (no == CA_NO_NUMBER)
+        e->rc = CA_RC_NO_NUMBER;
     if (e->rc != GE_OK)
         return e->rc;
     memset(&none, 0, sizeof none);
     none.sheet = 255;
-    rc = ask(e, to, source, text, ca_tool_new(e->b, to->sheet, "query"),
-             &none);
+    rc = ask(e, to, source, text, no, &none);
     if (e->rc == GE_OK)
         e->rc = rc;
     return e->rc;

@@ -46,6 +46,8 @@ u16 ca_tool_new(const CaBook *b, u8 sheet, const char *kind)
 {
     u16 no = 1, k = 0;
 
+    if (b->grants != NULL)
+        return ca_grant_take(b, kind);
     while ((k = ca_tool_next(b, sheet, kind, k)) == no)
         no++;
     return no;

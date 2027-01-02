@@ -249,6 +249,11 @@ u16 ca_rule_new(CaBook *b, int kind, u8 sheet)
     CaRule *q = NULL;
     u16 no = 0;
 
+    if (b->grants != NULL) {
+        ca_rule_key(key, kind, 0);
+        key[strlen(key) - 1] = 0;       /* without the number */
+        return ca_grant_take(b, key);
+    }
     while ((q = ca_rule_next(b, kind, sheet, q)) != NULL)
         no = GUS_MAX(no, q->no);
     do
@@ -262,7 +267,8 @@ void ca_rule_put(CaEdit *e, int kind, u8 sheet, u16 no, const char *text)
     char key[CA_CHART_KEY];
 
     if (no > 9999) {
-        e->rc = GE_TOOBIG;
+        if (e->rc == GE_OK)
+            e->rc = no == CA_NO_NUMBER ? CA_RC_NO_NUMBER : GE_TOOBIG;
         return;
     }
     ca_rule_key(key, kind, no);

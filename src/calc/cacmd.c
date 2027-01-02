@@ -14,6 +14,9 @@ int ca_changed_rc(CaWin *w, int rc)
     if (rc == GE_TOOBIG)
         tui_msgbox(tui_str(STR_CA_CALCNAME), tui_str(STR_CA_NO_ROOM),
                    TUI_MB_OK | TUI_MB_ERROR);
+    else if (rc == CA_RC_NO_NUMBER)
+        tui_msgbox(tui_str(STR_CA_CALCNAME), tui_str(STR_CA_NO_NUMBER),
+                   TUI_MB_OK);
     else if (rc == GE_PERM && !doc_read_only(w->d->doc))
         tui_msgbox(tui_str(STR_CA_CALCNAME), tui_str(STR_CA_PROTECTED),
                    TUI_MB_OK);
@@ -552,7 +555,7 @@ static int sheet_new(CaWin *w)
     CaEdit e;
 
     if (id < 0)
-        return ca_changed_rc(w, GE_TOOBIG);
+        return ca_changed_rc(w, ca_no_number(b));
     do
         gus_fmt(name, sizeof name, tui_str(STR_CA_SHEET), (unsigned)++n);
     while (ca_sheet_find(b, name, (u16)strlen(name)) >= 0);
