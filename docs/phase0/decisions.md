@@ -215,7 +215,7 @@ this calls for are listed in docs/TODO.md and are part of gate G2.
 Gate G2's audit found 63 Phase 2 requirements not built. The owner wants
 "all or nearly all of the P1 and P2" of them in the alpha. So the alpha
 waits for them; the exceptions are rows that cannot work without a later
-phase's module (Post, Base, the server), which are listed in the release
+phase's module (Mail, Base, the server), which are listed in the release
 notes with the reason. Budget: DOS resident code has about 22 KB left, so
 each feature lives in overlays.
 
@@ -361,7 +361,7 @@ None of these is decided. Each needs the owner's word before work on it begins.
 8. **Real hardware.** Nothing has run on a real CMMC-68, PC, floppy, printer, modem or mouse. Who tries what, and which results block a beta.
 9. **A graphical front end.** Asked about on 2026-12-30: menus, dialogs and commands are data and could be shown natively; each module's main view paints character cells and would need a new view layer. If it may come, keep cell assumptions inside the view files from now on, and have the line measured module by module. No decision.
 10. **Deferred by the owner earlier and still open:** a larger thesaurus; RTF, LaTeX and troff export in the DOS edition; choosing modules at installation as more than a stretch goal; reporting the wlink range-check fault to Open Watcom; the licence notice on the fp882 headers (the owner adds it).
-11. **Phase 3 itself.** The server (gusd), Post, co-editing and change operations are next in the specification; rows of Phases 1 and 2 that wait for them are listed in the catalogue. Decide the order inside Phase 3 after the alpha's feedback.
+11. **Phase 3 itself.** The server (gusd), Mail, co-editing and change operations are next in the specification; rows of Phases 1 and 2 that wait for them are listed in the catalogue. Decide the order inside Phase 3 after the alpha's feedback.
 
 ## The DOS edition's name (owner, 2026-12-31)
 
@@ -555,3 +555,7 @@ The owner accepts the eight recommendations of `docs/characters.md` and states t
 - Order of display for one such character: the real glyph if the local set has it; else a substitute from one fixed table, marked so that it is not taken for the plain letter (a marked L for L stroke); else the tag as it is. (The architect's reading of the owner's words: no bare "?" for Cyrillic or CJK, since a question mark says nothing about what is there; the tag does.) A substitute never reaches a file, a packet or an export.
 - Next step is showing (8a), then sorting, case and find (7), then UTF-8 in the files (6), then entering by Compose and by name (8b). The keyboard half of ISO 8859-2 and code page 852 comes first of all, because today such a terminal's L stroke is read as the pound sign: a silent change.
 - Imports do not protect a literal `{u+0141}`; `{u+007b}` writes a brace. PostScript does not print these letters by default. The message's wording stays until 8a.
+
+## Post is called Mail, Talk is called Chat (owner, 2027-01-02)
+
+The two planned modules are renamed everywhere, the specification included (by the owner's order). The requirement numbers keep their letters (PO-n, TA-n), so that the catalogue and the tests' references stay valid. The shell command is `gus chat send`; the server's entry type and directory are `chat`.

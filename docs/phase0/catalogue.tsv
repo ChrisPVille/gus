@@ -36,7 +36,7 @@ CD-6	status=built	test=t_cards_more	note=not in the DOS edition
 CD-7	status=built	test=t_cards_io, t_cards_more	note=envelopes were not tried on a printer
 CD-8	status=built	test=t_cards_more
 CD-9	status=built	test=t_links, t_cards_io	note=not in the DOS edition
-CD-11	status=partly built	test=t_gus_links	note=events, notes and documents; mail waits for Post; not in the DOS edition
+CD-11	status=partly built	test=t_gus_links	note=events, notes and documents; mail waits for Mail; not in the DOS edition
 CL-1	status=built	test=t_cal, t_cal_tty
 CL-2	status=built	test=t_cal, t_cal_io
 CL-3	status=built	test=t_cal, t_cal_dates, t_cal_io
@@ -47,17 +47,17 @@ CL-7	status=built	test=t_cal_io	note=not in the DOS edition
 CL-8	status=built	test=t_cal_io
 CL-9	status=built	test=t_links	note=not in the DOS edition
 CL-10	status=built	test=t_cal_zone, t_cal_io	note=not in the DOS edition
-CL-11	status=partly built	test=t_cal_zone, t_cal_tty	note=invitations are written to a file and answers read from one; sending, and answering those of others, wait for Post
+CL-11	status=partly built	test=t_cal_zone, t_cal_tty	note=invitations are written to a file and answers read from one; sending, and answering those of others, wait for Mail
 CL-14	status=built	test=t_cal_zone, t_cal_tty	note=holidays that move with Easter are entered by hand; DOS shades the hours, but has no dialogs
 CL-15	status=built	test=t_gus_links	note=not in the DOS edition
-DK-1	status=partly built	test=t_desk_home, t_links	note=unread mail waits for Post
+DK-1	status=partly built	test=t_desk_home, t_links	note=unread mail waits for Mail
 DK-2	status=built	test=t_desk_home
 DK-3	status=built	test=t_desk_files, t_desk_pane
 DK-4	status=built	test=t_desk_view
 DK-5	status=built	test=t_desk_home
 DK-6	status=built	test=t_desk_home, smoke
 DK-7	status=built	test=t_find, t_find_desk, t_links
-DK-10	status=built	test=t_cal_io, t_plan_ui, t_links, t_desk_more, t_desk_files, t_find_desk, t_wr_merge, t_cards	note=reminders, print jobs, documents completed at the start, and the end of imports, exports, copying, long searches and transfers; new mail comes with Post (Phase 3), by the same call
+DK-10	status=built	test=t_cal_io, t_plan_ui, t_links, t_desk_more, t_desk_files, t_find_desk, t_wr_merge, t_cards	note=reminders, print jobs, documents completed at the start, and the end of imports, exports, copying, long searches and transfers; new mail comes with Mail (Phase 3), by the same call
 DK-12	status=built	test=t_docrec, t_desk_more
 FF-1	status=built	test=t_txgw, t_recfile
 FF-2	status=built	test=t_txgw
@@ -77,7 +77,7 @@ NT-4	status=built	test=t_notes_index, t_notes
 NT-5	status=built	test=t_notes, t_notes_batch
 NT-6	status=built	test=t_gus_links	note=not in the DOS edition
 NT-7	status=built	test=t_gus_links	note=not in the DOS edition
-NT-8	status=partly built	test=t_gus_links	note=positions in notes, contacts, events, tasks, documents of Write (heading, bookmark, paragraph), workbooks (cells) and decks (slide); messages wait for Post; not in the DOS edition
+NT-8	status=partly built	test=t_gus_links	note=positions in notes, contacts, events, tasks, documents of Write (heading, bookmark, paragraph), workbooks (cells) and decks (slide); messages wait for Mail; not in the DOS edition
 NT-9	status=built	test=t_notes, t_find
 NT-10	status=built	test=t_notes, t_notes_batch
 NT-12	status=built	test=t_gus_links	note=not in the DOS edition
@@ -90,7 +90,7 @@ PL-5	status=built	test=t_plan_ui
 PL-6	status=built	test=t_plan
 PL-7	status=built	test=t_plan_ui
 PL-8	status=built	test=t_plan_io	note=not in the DOS edition
-PL-9	status=partly built	test=t_plan_ui	note=from other modules, with the source; mail waits for Post
+PL-9	status=partly built	test=t_plan_ui	note=from other modules, with the source; mail waits for Mail
 PL-11	status=built	test=t_plan, t_plan_ui
 PL-12	status=built	test=t_plan_io	note=not in the DOS edition
 PL-13	status=built	test=t_plan, t_plan_io
@@ -170,7 +170,7 @@ WR-20	status=built	test=t_wr_find, t_wr_sug
 WR-21	status=built	test=t_wr_find
 WR-22	status=built	test=t_print, tests/print
 WR-23	status=built	test=t_wr_struc, tests/print/write.sh	note=DOS reads and prints them, but cannot edit them
-WR-26	status=partly built	test=t_wr_merge	note=from Cards, record files and CSV to print; Base (Phase 4) and Post (Phase 3) are seams; not in the DOS edition
+WR-26	status=partly built	test=t_wr_merge	note=from Cards, record files and CSV to print; Base (Phase 4) and Mail (Phase 3) are seams; not in the DOS edition
 WR-27	status=partly built	test=t_wr_link	note=tables and charts from Calc; queries need Base (Phase 4); DOS shows the title of a chart
 WR-28	status=partly built	test=t_wr_thes, t_wr_style	note=the thesaurus is a hand-made list of 1,467 words; English only; not in the DOS edition
 WR-29	status=built	test=tests/print/write.sh, t_print_sect

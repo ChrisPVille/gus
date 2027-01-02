@@ -559,7 +559,7 @@ int cl_ical_read(ClCal *c, IoRd *r, ClImport *res, RecStepFn step, void *ctx);
 int cl_ical_home(ClCal *const *cal, int n, IoRd *r);
 int cl_ical_write(ClCal *c, IoWr *w);
 /* One event with what replaces dates of it, as an invitation (RFC 5546,
- * METHOD:REQUEST). Post is to send it; until then it is a file. */
+ * METHOD:REQUEST). Mail is to send it; until then it is a file. */
 int cl_invite_write(ClCal *c, RecNo no, IoWr *w);
 /* The UID of an event; that of one that replaces a date of a series is the
  * UID of the series. */

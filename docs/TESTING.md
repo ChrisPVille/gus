@@ -5,7 +5,7 @@ their own and are ready to be tried, not to be relied on.
 
 - **In it:** Desk (home window, file manager), Write, Calc, Show, Cards, Cal, Plan, Notes
   and Term (a terminal); printing to PostScript, PCL, Epson and plain text, and PDF files.
-- **Not in it:** anything over a network, Mail, Base and Talk. "Mail" in the
+- **Not in it:** anything over a network, Mail, Base and Chat. "Mail" in the
   home window stays empty.
 - **The DOS edition has less** than the one for Unix. The release notes list what.
   What says "Unix" below is not in it.

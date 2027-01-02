@@ -188,7 +188,7 @@ int app_title_set(const char *path, const char *title);
  * notification centre of Desk shows: reminders, and every job that has ended
  * -- printing, importing and exporting, searching, packing, sending files, a
  * command of the system -- whether the user waited for it or not. A job that
- * failed while he waited has told him with a box. New mail is for Post (Phase
+ * failed while he waited has told him with a box. New mail is for Mail (Phase
  * 3) to report here, with the same call. */
 void app_notify(const char *text);
 /* The same with a format, as gus_fmt(); at most 159 characters. */

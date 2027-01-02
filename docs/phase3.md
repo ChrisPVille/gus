@@ -21,12 +21,12 @@ The plan, and how far it is. Phase 3 follows Phase 2A (0.2.0-alpha2, [history/ph
 | 5 TCP and serial, administration | The serial layer (L4) is built | L15, L16 |
 | 5a Securing the link | Not begun | |
 | 6 DOS client | Not begun | L17, L18 |
-| 7 Messages, shared stores, Talk | Not begun; needs its own design | L19 |
+| 7 Messages, shared stores, Chat | Not begun; needs its own design | L19 |
 | 8 Gate G3, release 0.3.0-alpha1 | Not begun | L20 |
 
 ## Goal
 - Gate G3: four CMMC-68 users and one PC user edit one document for an hour without divergence; stopping the server leaves every client working on its local copy.
-- Rows in scope: SY-9 to SY-17, LT-12 to LT-14, AD-4 to AD-6, Talk. SY-18 to SY-23 stay out.
+- Rows in scope: SY-9 to SY-17, LT-12 to LT-14, AD-4 to AD-6, Chat. SY-18 to SY-23 stay out.
 
 ## Rules carried over
 - Host first; three targets at each integration; full verification (about 7 minutes) before every push.
@@ -69,7 +69,7 @@ Background in phase0/decisions.md, "Securing the link". The shape to test: one k
 - Serial line with GUS framing first, mTCP second.
 - The second DOS emulator is added to the rigs at the start of this step, with a regression comparison against emu2 on the existing smokes first. It also lets the "Two machines" vignette and YMODEM run on DOS (open decision 7 from alpha1).
 
-## Step 7: messages, shared stores, Talk (SY-17)
+## Step 7: messages, shared stores, Chat (SY-17)
 
 ## Step 8: Gate G3 on three targets, release 0.3.0-alpha1
 

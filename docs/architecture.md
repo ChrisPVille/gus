@@ -102,7 +102,7 @@ flowchart TB
         plan[src/plan<br/>Plan]
         term[src/term<br/>Term, dialling]
         tools[src/sync, src/maint, src/admin<br/>packets, dump, journal, migrate, admin]
-        later[Base, Post, Talk]:::planned
+        later[Base, Mail, Chat]:::planned
     end
 
     app[src/app gusapp<br/>session, settings, recent, trash, reminders,<br/>clipboard, links, notifications, print queue,<br/>shared documents, people]

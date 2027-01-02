@@ -9,7 +9,7 @@ GUS (Groupware for Unix Systems) is a proposed office and groupware suite for ch
 | Part | Contents |
 | --- | --- |
 | Applications | Desk (shell and file manager), Write (word processor), Calc (spreadsheet), Base (database, forms, reports), Show (presentations) |
-| Personal and group tools | Post (mail), Cal (calendar), Cards (contacts), Plan (tasks), Notes (wiki and outliner), Talk (chat, with the server only) |
+| Personal and group tools | Mail, Cal (calendar), Cards (contacts), Plan (tasks), Notes (wiki and outliner), Chat (with the server only) |
 | Platform | TUI kit, text core, formula core, document service, print core |
 | Workgroup server | One optional program, packaged separately: shared library, co-editing, presence, messages, shared calendars |
 
@@ -251,19 +251,19 @@ The capability list follows the categories in [Computerworld’s March 2026 comp
 | Version history, named versions, “what changed since I last looked” | RCS | The journal: open, name, compare or restore any revision, with per-user last-seen markers |
 | Spreadsheets with many functions, filters, pivots, charts, validation | 1-2-3, Multiplan | Calc: crosstabs, character charts on screen and vector charts in print |
 | Presentations with notes and presenter view | Harvard Graphics, SliTeX | Show: outline-built decks, presenting on a terminal or PC screen, slides and handouts as PostScript and PDF |
-| Email with threads, labels, search, rules, scheduled send | cc:Mail, elm, pine | Post: MIME mail over the local mailbox and the system’s `sendmail`, rules, scheduled send |
+| Email with threads, labels, search, rules, scheduled send | cc:Mail, elm, pine | Mail: MIME mail over the local mailbox and the system’s `sendmail`, rules, scheduled send |
 | Shared calendars, invitations, free/busy, rooms, time zones | `calendar(1)`, paper diaries | Cal: personal calendars as files, iCalendar invitations, shared calendars and find-a-time on the workgroup server |
 | Contacts and organisation directory | Sidekick, card files | Cards: address books as files, vCard, shared books and a directory on the workgroup server |
 | Task lists and planner boards | Lotus Agenda, Timeline | Plan: lists, a kanban board in text, a text Gantt chart |
 | Notes and wikis | Notesfiles, ThinkTank | Notes: linked pages, backlinks, tags, an outliner |
-| Team chat with channels, threads, presence | `talk`, `write`, IRC | Talk, on the workgroup server: persistent channels, direct messages, a chat pane per document, presence |
+| Team chat with channels, threads, presence | `talk`, `write`, IRC | Chat, on the workgroup server: persistent channels, direct messages, a chat pane per document, presence |
 | Video and voice meetings | None | Out of scope. Meeting mode gives a shared agenda, notes, chat and follow-the-presenter |
 | Cloud storage with sharing roles | File servers | The shared library on the workgroup server, with viewer, commenter, editor and owner roles, trash and an activity log |
 | Search across everything | `grep`, Lotus Magellan | Search by scanning the chosen folders, with an optional overnight index. The server indexes the shared library |
 | Forms and surveys | Data-entry screens | Base forms published to users’ Desks, with responses stored in a table |
 | Databases and low-code apps | dBase, Paradox, FoxPro, Q&A | Base: tables, query by example, forms, banded reports, menus that bundle them into applications |
 | Automation | Keyboard macros, batch files | Named commands, recorded macros, Lua scripts, hooks that run on events, `cron` |
-| Templates and mail merge | Form letters | Templates with fields from Base or Cards, merged to print or to Post |
+| Templates and mail merge | Form letters | Templates with fields from Base or Cards, merged to print or to Mail |
 | Offline work with later sync | Floppies carried between machines | Offline journals merged on reconnect, or exchanged by floppy or mail attachment |
 | Export to PDF and office formats | RTF, WK1, DBF, ASCII | On the machine: text, Markdown, PostScript, PDF, RTF, CSV, WK1, DBF, iCalendar, vCard, and TeX or troff source. Office formats through a converter run on a modern machine |
 | AI assistants | None | Out of scope on these machines. “Filter selection through a command” lets any program, local or remote, transform text |
@@ -299,7 +299,7 @@ On the CMMC-68 a user’s applications run by default as modules of one GUS proc
 
 + VT100 terminal · serial line at 38,400 baud
 + PC screen and keyboard · 80 by 25 text
-+ gus session process, plus helpers for long jobs (highlighted) · modules: Desk, Write, Calc, Base, Show, Post, Cal, Cards, Plan, Notes, Talk · TUI kit, text core, formula core, print core · document service: local files, or a link to the server
++ gus session process, plus helpers for long jobs (highlighted) · modules: Desk, Write, Calc, Base, Show, Mail, Cal, Cards, Plan, Notes, Chat · TUI kit, text core, formula core, print core · document service: local files, or a link to the server
 + GUS-NU: GUS.EXE, one program (highlighted) · modules: Desk, Write, Calc, Show, Cards, Cal, Plan, Notes, Term the same libraries, 16-bit build document service: local files, or a link
 + NetBSD on the CMMC-68 · file cache, lock files, lpd, cron, dma
 + DOS · files on hard disk or floppy
@@ -337,7 +337,7 @@ Three properties follow from this shape.
 | OS layer (`gusos`) | Files, locks, time, terminal, sockets. The only code with per-platform conditionals | Everything |
 | Memory layer (`gusmem`) | Blocks of at most 32 KB reached by handle. Plain heap on the CMMC-68. Conventional memory, EMS or XMS on DOS | Text core, formula core, document service |
 | TUI kit (`gustui`) | Terminal drivers, screen differencing, windows, menus, dialogs, widgets, themes, help viewer, command registry, key maps, macro recorder | Every module |
-| Text core (`gustext`) | Piece-table rich text, attributes, search, undo, layout into character cells | Write, Notes, Show, Post, Talk, cell editing in Calc and Base |
+| Text core (`gustext`) | Piece-table rich text, attributes, search, undo, layout into character cells | Write, Notes, Show, Mail, Chat, cell editing in Calc and Base |
 | Formula core (`gusform`) | Parser, evaluator, floating point on the FPU card or an 8087 when fitted, dependency graph, function library | Calc, Base, fields in Write |
 | Document service (`gusdoc`) | Open, apply an operation, journal, history, comments, locks. A local back end and a remote one | Every module, and the server |
 | Print core (`gusprint`) | Page layout, font metrics, drivers for PostScript, PDF, PCL and plain text | Every module that prints |
@@ -437,14 +437,14 @@ The first usable release is Desk and Write with PostScript and PDF output, stand
 + Tools
 + Designs only (1 Foundations) (Tools)
 + Cards · Cal · Plan · Notes (2 Standalone) (Tools)
-+ Talk · Messages · Shared Cal · Shared Plan (3 Workgroup) (Tools)
-+ Post · Published forms · Meeting mode (4 Data) (Tools)
++ Chat · Messages · Shared Cal · Shared Plan (3 Workgroup) (Tools)
++ Mail · Published forms · Meeting mode (4 Data) (Tools)
 + Critical path · IRC gateway (5 Stretch) (Tools)
 + GUS-NU
 + TUI kit on DOS · Write on DOS (1 Foundations) (GUS-NU)
 + Calc on DOS · Show on DOS · Tools on DOS · Desk on DOS · Term (2 Standalone) (GUS-NU)
 + Server link · Co-editing (3 Workgroup) (GUS-NU)
-+ Talk on DOS · PDF on DOS (4 Data) (GUS-NU)
++ Chat on DOS · PDF on DOS (4 Data) (GUS-NU)
 + Graphic preview (5 Stretch) (GUS-NU)
 + Exit gate
 + Write prints, budgets hold (1 Foundations) (Exit gate)
@@ -471,9 +471,9 @@ Each column is a build phase and each row a lane of work. A phase closes only wh
 | Show | Module | Presentations | Text core, print core |
 | Cards, Cal, Plan, Notes | Modules | Contacts, calendar, tasks and notebook, as personal files | Document service, text core |
 | Base | Module, Full edition only | Database, forms, reports | Formula core, print core, the database engine |
-| Post | Module, Full edition only | Mail | Text core, the system mail agent |
+| Mail | Module, Full edition only | Mail | Text core, the system mail agent |
 | Workgroup server | `gusd`, a separate package | Shared library, co-editing, presence, messages, shared calendars and tasks | Document service |
-| Talk | Module, needs the server | Chat | Workgroup server |
+| Chat | Module, needs the server | Chat | Workgroup server |
 | DOS program | `GUS.EXE` | Desk, Write, Calc, Show, Cards, Cal, Plan, Notes and a terminal module for DOS | The shared code built for 16-bit DOS |
 
 ### Priorities within a component
@@ -565,7 +565,7 @@ A document is a sequence of paragraphs. Each paragraph carries a named style, ea
 
 **Extended (P2)**
 
-- WR-26 Mail merge from Base, Cards or a CSV file, to print or to Post.
+- WR-26 Mail merge from Base, Cards or a CSV file, to print or to Mail.
 - WR-27 Live links: a table or chart drawn from a Calc range or a Base query, refreshed on open and before printing.
 - WR-28 Thesaurus, and a style checker in the tradition of `style` and `diction`.
 - WR-29 Hyphenation in print.
@@ -691,13 +691,13 @@ Show builds presentations from an outline, presents them on a terminal or PC scr
 - SH-12 Meeting mode: agenda, timer, a shared notes page and chat around a presentation. Workgroup.
 - SH-13 Slides exported as plain text or Markdown.
 
-## Personal and group tools: Post, Cal, Cards, Plan, Notes, Talk
+## Personal and group tools: Mail, Cal, Cards, Plan, Notes, Chat
 
-Five of the six tools work standalone on a user’s own files, and gain shared data when a workgroup server is present. Talk alone needs the server.
+Five of the six tools work standalone on a user’s own files, and gain shared data when a workgroup server is present. Chat alone needs the server.
 
-### Post (PO)
+### Mail (PO)
 
-Post reads and writes mail and leaves transport to the system. On the CMMC-68 it reads the local mailbox and submits through `sendmail`, which the port provides as `dma`. Post is in the Full edition only. Mail providers that require TLS are reached through a gateway machine on the local network.
+Mail reads and writes mail and leaves transport to the system. On the CMMC-68 it reads the local mailbox and submits through `sendmail`, which the port provides as `dma`. Mail is in the Full edition only. Mail providers that require TLS are reached through a gateway machine on the local network.
 
 **Core (P0)**
 
@@ -750,7 +750,7 @@ Cal keeps a user’s calendars as files and exchanges invitations as iCalendar. 
 - CL-8 A command-line agenda for login scripts, `gus cal today`.
 - CL-9 Tasks from Plan shown on their due dates.
 - CL-10 Time zones from the system zone database.
-- CL-11 Invitations by mail through Post: accept, decline, tentative.
+- CL-11 Invitations by mail through Mail: accept, decline, tentative.
 - CL-12 Shared calendars with roles, and colleagues’ calendars side by side. Workgroup.
 - CL-13 Free/busy look-up and find-a-time across attendees. Workgroup.
 
@@ -774,7 +774,7 @@ Cards is the address book.
 
 **Standard (P1)**
 
-- CD-5 Groups and distribution lists, used by Post and Cal.
+- CD-5 Groups and distribution lists, used by Mail and Cal.
 - CD-6 Merging of duplicates.
 - CD-7 Labels, envelopes and phone lists in print.
 - CD-8 Custom fields.
@@ -842,16 +842,16 @@ Notes is a notebook: pages of rich text linked like a wiki, with an outliner.
 - NT-12 Checklists that stay in step with Plan.
 - NT-13 A notebook published as static HTML.
 
-### Talk (TA)
+### Chat (TA)
 
-Talk is persistent group chat. It exists only with a workgroup server, which keeps the history, so every Talk feature is a Workgroup feature.
+Chat is persistent group chat. It exists only with a workgroup server, which keeps the history, so every Chat feature is a Workgroup feature.
 
 **Core (P0)**
 
 - TA-1 Channels and direct messages, with history kept on the server as plain text logs.
 - TA-2 Presence: online, idle or away, with a status line.
 - TA-3 Unread markers, and mention alerts on Desk.
-- TA-4 Posting from the shell with `gus talk send`, so scripts and `cron` jobs can report.
+- TA-4 Posting from the shell with `gus chat send`, so scripts and `cron` jobs can report.
 
 **Standard (P1)**
 
@@ -916,10 +916,10 @@ The same paper shows the cost. Merging long-diverged branches by transformation 
 
 | Type | Used by | Operations | Conflict rule under co-editing |
 | --- | --- | --- | --- |
-| Rich text sequence | Write, Notes, Show, comments, Post drafts | Retain, insert, delete and set attributes over runs. Paragraph properties ride on paragraph marks | Transformed. Ties are broken by server order |
+| Rich text sequence | Write, Notes, Show, comments, Mail drafts | Retain, insert, delete and set attributes over runs. Paragraph properties ride on paragraph marks | Transformed. Ties are broken by server order |
 | Grid | Calc | Set cell, clear range, insert or delete rows and columns, format range, add or rename sheet | Addresses are transformed through structure changes. Two writes to one cell: the later in server order wins and the other author is told |
 | Record set | Cal, Cards, Plan, shared Base forms | Add record, delete record, set field | Last writer wins per field in server order. Delete beats update. Conflicts are logged |
-| Append log | Talk, activity views | Append | Server order |
+| Append log | Chat, activity views | Append | Server order |
 | Checked-out object | Form and report designs, style sheets, templates, macros | Check out, check in | One editor at a time. Others read, and see who holds it |
 
 ### The server
@@ -1164,8 +1164,8 @@ GUS-NU (Groupware for Unix Systems, Not Unix) is the DOS edition. Every GUS-NU m
 | Mode | Needs | The user gets |
 | --- | --- | --- |
 | Standalone | An 8088 with 640 KB | Desk, Write, Calc, Show, Cards, Cal, Plan and Notes on local files, with printing |
-| Linked to a workgroup server | Also a network card with a packet driver, or a serial line | Co-editing, the shared library, messages, shared calendars and tasks, Talk |
-| Terminal | Also a serial line or network link to a CMMC-68 | The Term module reaches Base and Post, which have no DOS version |
+| Linked to a workgroup server | Also a network card with a packet driver, or a serial line | Co-editing, the shared library, messages, shared calendars and tasks, Chat |
+| Terminal | Also a serial line or network link to a CMMC-68 | The Term module reaches Base and Mail, which have no DOS version |
 
 ### What the GUS-NU modules carry
 
@@ -1178,7 +1178,7 @@ GUS-NU (Groupware for Unix Systems, Not Unix) is the DOS edition. Every GUS-NU m
 | Desk | DK-1 to DK-8 and DK-10 | Print queue, compare, activity view, archive tools |
 | Term | VT100 emulation over a serial line or TCP, file transfer, printer pass-through | Local editing, which the other modules provide |
 
-Base and Post are not built for DOS. Mail between workgroup users reaches a PC as server messages.
+Base and Mail are not built for DOS. Mail between workgroup users reaches a PC as server messages.
 
 ### Engineering features (LT)
 
@@ -1208,7 +1208,7 @@ Base and Post are not built for DOS. Mail between workgroup users reaches a PC a
 **Extended (P2)**
 
 - LT-15 PDF export.
-- LT-16 Talk.
+- LT-16 Chat.
 
 **Stretch (P3)**
 
@@ -1268,7 +1268,7 @@ Every team builds and tests its code for both targets from the first day. Team A
 | D Numbers | Formula core, Calc, charts | Formula core with its test suite | Calc and charts in Phase 2 |
 | E Documents | Document service, journal, locks, packets, and from Phase 3 the server and sync protocol | The local back end with crash recovery | History, comments, then `gusd` |
 | F Print | Layout, font metrics, drivers for PostScript, PDF, PCL and text, exports | PostScript, PDF and text output for Write | PCL, charts, handouts, the remaining exports |
-| G Tools | Cards, Cal, Plan, Show, and later Talk, Post and Base | Record schemas and designs | The three tools and Show in Phase 2, Talk in Phase 3, Post and Base in Phase 4 |
+| G Tools | Cards, Cal, Plan, Show, and later Chat, Mail and Base | Record schemas and designs | The three tools and Show in Phase 2, Chat in Phase 3, Mail and Base in Phase 4 |
 | H Quality | Test rigs, golden screens, conformance suites, format filters, manuals | The screen test harness and a review of the format specifications | Filters, the converter kit, the manual printed by GUS itself |
 
 ### Interface contracts
@@ -1298,7 +1298,7 @@ The feature map shows what each phase builds. A phase closes only at its gate.
 | G1 | Phase 1 | A user writes, saves and prints a 20-page report from Write on a CMMC-68, as PostScript and as PDF, inside the budgets. The same file is edited and printed on an 8088 |
 | G2 | Phase 2 | One user does a week of normal work standalone on a CMMC-68, and another on a PC: documents, sheets, slides, calendar, contacts, tasks, notes. Four users share one CMMC-68 inside 64 MB |
 | G3 | Phase 3 | Four CMMC-68 users and one PC user edit one document together for an hour without divergence. Stopping the server leaves every client working on its local copy |
-| G4 | Phase 4 | Someone who is not a programmer builds a Base application with two tables, a form, a report and a menu. Mail is read and sent from Post |
+| G4 | Phase 4 | Someone who is not a programmer builds a Base application with two tables, a form, a report and a menu. Messages are read and sent from Mail |
 | G5 | Phase 5 | Stretch items ship one at a time, each against its own resource card |
 
 ### Engineering practice
@@ -1320,7 +1320,7 @@ Nine risks could change the plan. The owner’s answers to the first twelve ques
 | --- | --- | --- | --- |
 | The 64 MB machine arrives late | The four-user target needs the SDRAM card and the newer MMU, both in development | Spike 4 on the present machine | One or two users on the present machine, with the server on another |
 | Costs change under the newer MMU | The 40-process limit and every measured cost come from the present port | Re-run the port’s performance suite on the new MMU as soon as it boots | Keep one session process as the default, which is safe under either MMU |
-| The whole suite does not fit one program | Its text may pass 4 MB, or an idle session may touch too many pages | Spike 3 | A second crunched binary for Base and Post, started by exec |
+| The whole suite does not fit one program | Its text may pass 4 MB, or an idle session may touch too many pages | Spike 3 | A second crunched binary for Base and Mail, started by exec |
 | The DOS program does not fit in 640 KB | Local editing on an 8088 is a firm requirement | Spike 8 | More overlays, fewer features, then EMS or XMS required for some modules |
 | The built-in formatter costs more than planned | PostScript and PDF are Core features | Spike 5, with a set of pages compared against a reference | Monospace layout first and proportional type after, or an external troff |
 | The transform code has convergence bugs | Copies of a document drift apart silently | The fuzzer, and CHECK messages in production | A client that fails a check reloads the snapshot |

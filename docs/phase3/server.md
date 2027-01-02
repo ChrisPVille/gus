@@ -3,7 +3,7 @@
 This is the design for steps 3 to 8 of [the Phase 3 plan](../phase3.md): the server `gusd`
 (SY-11), the sync wire protocol (interface contract ICD-10, SY-12), the client's remote back
 end (SY-10), logins and roles (SY-13), presence (SY-14), the checksum exchange (SY-15), what
-the protocol leaves room for (SY-17, Talk), the DOS client (LT-12 to LT-14) and
+the protocol leaves room for (SY-17, Chat), the DOS client (LT-12 to LT-14) and
 administration (AD-4 to AD-6). It is written so that a coding agent can build it step by
 step without making design decisions. Section 9 has the order. Where a decision belongs to
 the owner, section 10 lists it with a recommendation, and the text before it says which
@@ -265,7 +265,7 @@ after the answer).
 | 59 | WHO | S | it | A colleague came or went |
 | 60 | VERSION | C, S | it | A named version (transform.md 2.4) |
 | 61 | ROLE | S | it | The role of this client on the document has changed |
-| 64 to 71 | | | | Reserved: append logs (Talk, activity), section 7 |
+| 64 to 71 | | | | Reserved: append logs (Chat, activity), section 7 |
 | 72 to 79 | | | | Reserved: messages and notifications, section 7 |
 | 96 to 127 | | | | Never given out: experiments |
 
@@ -1050,7 +1050,7 @@ again.
       .The Mill.gw.gx    where revisions are in the journal, below
   trash/             entries put into the trash, each under its number and name
   mail/              section 7: one directory for each user
-  talk/              section 7: one log for each channel
+  chat/              section 7: one log for each channel
 ```
 
 - **Backup is a copy.** Every document is a plain file of its type under its own name,
@@ -2205,11 +2205,11 @@ message at a client, which leaves about 1,190 above the deepest use seen. So:
 | Work offline, catch-up, sending again | The merge of operations after long detached work (transform.md 5.2 and 8.6): the copy is put aside and the document fetched anew. HELLO says so (1.5, edition bit 1) |
 | The line for a conflict, and the messages of the home window | The Conflicts window |
 | Smaller bounds: undo list 2 KB, unsent work 2 KB (transform.md 5.2) | History of a shared document (History is Full only today) |
-| Protection None; others as sections if step 5a says a PC can bear them | Talk (LT-16, Phase 4) |
+| Protection None; others as sections if step 5a says a PC can bear them | Chat (LT-16, Phase 4) |
 
 ---
 
-## 7. Room for messages, notifications, shared record stores and Talk (SY-17)
+## 7. Room for messages, notifications, shared record stores and Chat (SY-17)
 
 Their design comes with step 7 of the plan. The protocol and the store leave this room,
 and nothing here is built before.
@@ -2218,7 +2218,7 @@ and nothing here is built before.
 |---|---|
 | Shared record stores: shared calendars, address books, task lists | Nothing new. They are record-set documents in the library with roles, opened on a channel like any document. The transform for records is built. Question 6 of transform.md (packets of records by field) is answered for them by the server |
 | A user's messages and notifications | A record set for each user in `mail/NAME/`, owned by that user and opened on a channel like a document. NOTIFY (kind 10) on channel 0 only says that something new is in it, with a kind (mention, assignment, invitation, reply, message), the sender, the entry it is about and a line of text for the last line and the home window. Kinds 72 to 79 are kept for requests about messages (send to a user, mark read) |
-| Talk and activity views | The specification's type "append log". A channel opened with OPEN on an entry of the type `talk`. Kinds 64 to 71: APPEND (a line), APPENDED (its number, time and author, to everyone on the channel), LOG (lines before a number, for the history). The store keeps each as plain text in `talk/`, as TA-1 asks |
+| Chat and activity views | The specification's type "append log". A channel opened with OPEN on an entry of the type `chat`. Kinds 64 to 71: APPEND (a line), APPENDED (its number, time and author, to everyone on the channel), LOG (lines before a number, for the history). The store keeps each as plain text in `talk/`, as TA-1 asks |
 | Presence of users as such (TA-2, CD-10) | WHO and PRESENCE on channel 0, which carries none today |
 | Links to documents checked against the reader's role (TA-7, PO-19) | The entry numbers of 3.4, and the role worked out at OPEN |
 | Hooks and the server's search index | Not in the protocol. Files of the store |
@@ -2392,7 +2392,7 @@ targets run. "L" is for link, to keep these apart from the steps of transform.md
 | L16 | Administration: the commands of 4.8, those on users and groups through the running server or under the lock (2.5), pause, export, restore, `gusd check`, the `rc.d` script, status | `src/gusd` | a test for each command; a store copied while paused opens standalone | L11 | host, CMMC-68 |
 | L17 | The second DOS emulator in the rigs, compared with emu2 on the smokes; the DOS client by serial line: sections, the overlay area, `make room-dos` with a document attached, the stack; above 9,600 bits a second RTS and CTS or a serial buffer of 1,536 bytes, whichever the measurement favours (6.2) | `tools/rig`, `tools/mk/ovl.mk`, `os_net_dos.c` | the DOS part of `smoke-link` over a serial line to a `gusd` on the host | L6, L15; the emulator fetched | DOS |
 | L18 | mTCP: the five questions of 6.2, `GUSTCP.EXE`, `os_net_dos.c` for `tcp:` | `tools/`, `src/os`, a directory for the helper | the same smoke over the emulated network card | L17; mTCP and a packet driver fetched | DOS |
-| L19 | Messages, shared stores, Talk (section 7), after their own design | | | L11 | |
+| L19 | Messages, shared stores, Chat (section 7), after their own design | | | L11 | |
 | L20 | Gate G3 (8.5), release 0.3.0-alpha1 | `tests/gate` | the gate | all; T10 to T12 | three targets |
 
 In parallel: L1, L2, L3 and L4 from the start. After L5: L6, L7 and L9. After L6: L13.

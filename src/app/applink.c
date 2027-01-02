@@ -309,14 +309,14 @@ int app_link_go(const AppLink *l, const char *from)
     char path[GUS_PATH_MAX];
     int rc;
 
-    /* Messages are found by Post, when there is one. */
+    /* Messages are found by Mail, when there is one. */
     if (gus_strnicmp(l->path, "mail:", 5) == 0) {
-        const GusModule *post = app_module("post");
+        const GusModule *mail = app_module("mail");
 
-        rc = post != NULL && post->open != NULL ? app_module_use(post)
+        rc = mail != NULL && mail->open != NULL ? app_module_use(mail)
             : GE_UNSUPPORTED;
         if (rc == GE_OK)
-            return post->open(l->path);
+            return mail->open(l->path);
         tui_msgbox(tui_str(STR_LINK_TITLE), tui_str(STR_LINK_NO_POST),
                    TUI_MB_OK);
         return rc;

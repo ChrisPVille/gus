@@ -175,7 +175,7 @@ where the result is different it is given.
   outline shows the start of the second column as a page break.
 - Calc: names stand for ranges only (no names for values or formulas).
 - Plan: the outline cannot be folded: a RecView has no way to hide rows below another. Find looks at titles only.
-- Cal: sending invitations and answers waits for Post (CL-11). A rule that Cal does not know is kept, and shown
+- Cal: sending invitations and answers waits for Mail (CL-11). A rule that Cal does not know is kept, and shown
   on its first date only. An old invitation, imported again after its cancellation, brings the event back.
 - Desk's home window knows the events and tasks of the next 31 days as of the last session that had Cal or Plan
   open, or an import (`agenda` in the configuration directory).

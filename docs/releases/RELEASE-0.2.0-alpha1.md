@@ -42,11 +42,11 @@ real DOS, floppy drive, printer or modem has seen it yet.
 
 These come in later phases, and nothing in this release talks to a network:
 
-- **Post** (mail). "Mail" in the home window stays empty, invitations are files, mail merge
+- **Mail**. "Mail" in the home window stays empty, invitations are files, mail merge
   prints only
 - **Base** (database), and queries of it in Write and Calc
 - **The server**, several people editing one document at the same time, following another's
-  cursor, and Talk. A document that is open is read-only for all others
+  cursor, and Chat. A document that is open is read-only for all others
 - Typing accented letters. Names with accents from imported files are kept and printed (Latin-1)
 
 ## The DOS edition has less

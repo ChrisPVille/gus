@@ -117,7 +117,7 @@ brings it back. Changes of the user's own raise `seq` only if he is the organize
 `people` and `organizer` are ATTENDEE (PARTSTAT, CN) and ORGANIZER. An invitation
 is a file with METHOD:REQUEST (RFC 5546) and one event. A file with METHOD:REPLY
 changes only the answers in `people` of the event with its UID. Cal does not
-write replies and sends nothing: that will be Post's work.
+write replies and sends nothing: that will be Mail's work.
 
 ## Reminders
 

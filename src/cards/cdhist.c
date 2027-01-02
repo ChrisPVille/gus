@@ -1,7 +1,7 @@
 /* cdhist.c -- what there is about a contact elsewhere (CD-11): events with him,
  * and notes and documents that link to his card or name him. Nothing is kept:
  * it is looked for in idle time while the list is shown. Messages will come
- * with Post. */
+ * with Mail. */
 #include "cd_int.h"
 #include "guscal.h"
 #include "gusdate.h"

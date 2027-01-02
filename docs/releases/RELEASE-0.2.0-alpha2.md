@@ -153,10 +153,10 @@ Desk, Tools, Usage Statistics, and take the mark off Store statistics.
 
 These come in later phases, and nothing in this release talks to a network:
 
-- **Post** (mail). Invitations are files, mail merge prints only
+- **Mail**. Invitations are files, mail merge prints only
 - **Base** (database), and queries of it in Write and Calc
 - **The server**, several people editing one document at the same time, following another's
-  cursor, and Talk. A document that is open is read-only for all others
+  cursor, and Chat. A document that is open is read-only for all others
 
 ## The DOS edition has less
 

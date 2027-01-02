@@ -17,7 +17,7 @@ extern const GusModule index_module; /* gus index (dkindex.c) */
 #define DESK_HOME_TASKS 1       /* tasks due (Plan) */
 /* These two are filled from what Cal and Plan gave to app_agenda_set(), so
  * that they are there before those are used; a provider takes their place. */
-#define DESK_HOME_MAIL 2        /* unread mail (Post) */
+#define DESK_HOME_MAIL 2        /* unread mail (Mail) */
 #define DESK_HOME_SLOTS 3
 
 typedef struct DeskHomeProvider {

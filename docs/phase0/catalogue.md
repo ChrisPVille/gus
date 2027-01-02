@@ -31,7 +31,7 @@ Status: planned; partly built (the note says what is missing); implemented, unte
 | TK-14 | Accessories: A pop-up calculator, character table, date picker, clipboard history and quick note in every module. | P0 | both | Standalone | 1 |  | t_tui_date, t_notes, t_acc | built |
 | TK-15 | Linear mode: A layout without boxes or overlapping windows, for screen readers and braille displays. | P0 | both | Standalone | 1 |  | t_tui_lin, t_lin_ed, t_lin_calc, t_lin_cal, t_lin_plan, t_lin_cards, t_lin_show, t_lin_desk, t_lin_notes, t_lin_term | built: not tried with a screen reader or a braille display; the preview of pages is read as painted; on DOS a chart in a document of Write is told by its title only |
 | TK-16 | Screen test harness: A virtual terminal that records screens and byte counts for golden tests. | P0 | both | Standalone | 1 |  | t_scr_gold, tests/screens | built |
-| DK-1 | Home screen: today’s events, tasks due, unread mail, recent documents. | P0 | both | Standalone | 1 |  | t_desk_home, t_links | partly built: unread mail waits for Post |
+| DK-1 | Home screen: today’s events, tasks due, unread mail, recent documents. | P0 | both | Standalone | 1 |  | t_desk_home, t_links | partly built: unread mail waits for Mail |
 | DK-2 | Launcher: open any module or document, and run a configured command. | P0 | both | Standalone | 1 |  | t_desk_home | built |
 | DK-3 | File manager: two-pane and tree views, copy, move, rename, delete to trash, make directory, permissions. | P0 | both | Standalone | 1 |  | t_desk_files, t_desk_pane | built |
 | DK-4 | Quick view: preview any GUS document or text file without opening it for editing. | P0 | both | Standalone | 1 |  | t_desk_view | built |
@@ -40,7 +40,7 @@ Status: planned; partly built (the note says what is missing); implemented, unte
 | DK-7 | Search: find documents by name and content under chosen folders, by scanning. | P1 | both | Standalone | 2 |  | t_find, t_find_desk, t_links | built |
 | DK-8 | Clipboard: cut and paste between modules as plain text, rich text or a cell range, with a history of recent clips. | P1 | both | Standalone | 2 |  | t_clip, t_clip_use | built: Write, Notes, Calc, Cards and dialog fields; Plan and Cal have no command to copy |
 | DK-9 | Print queue: view and cancel jobs in the system spooler. | P1 | Full | Standalone | 2 |  | t_desk_more | implemented, untested: tested with small scripts in place of lpq and lprm; no real spooler tried. DOS shows the jobs of the session |
-| DK-10 | Notification centre: reminders, finished jobs and new mail. With the server it adds mentions, assignments, invitations and replies. | P1 | both | Standalone | 2 |  | t_cal_io, t_plan_ui, t_links, t_desk_more, t_desk_files, t_find_desk, t_wr_merge, t_cards | built: reminders, print jobs, documents completed at the start, and the end of imports, exports, copying, long searches and transfers; new mail comes with Post (Phase 3), by the same call |
+| DK-10 | Notification centre: reminders, finished jobs and new mail. With the server it adds mentions, assignments, invitations and replies. | P1 | both | Standalone | 2 |  | t_cal_io, t_plan_ui, t_links, t_desk_more, t_desk_files, t_find_desk, t_wr_merge, t_cards | built: reminders, print jobs, documents completed at the start, and the end of imports, exports, copying, long searches and transfers; new mail comes with Mail (Phase 3), by the same call |
 | DK-11 | Compare: differences between two documents or two versions, side by side. | P1 | Full | Standalone | 2 |  | t_desk_more | built: not in the DOS edition |
 | DK-12 | Locks: show who holds a shared file, and take over a stale lock. | P1 | Full | Standalone | 2 |  | t_docrec, t_desk_more | built |
 | DK-13 | Shared library browser: shared folders, documents shared with me, recent, favourites, trash. Workgroup. | P2 | Full | Workgroup | 3 |  |  | planned |
@@ -75,7 +75,7 @@ Status: planned; partly built (the note says what is missing); implemented, unte
 | WR-23 | Sections with their own page setup, columns, keep-with-next and widow control. | P1 | Full | Standalone | 2 |  | t_wr_struc, tests/print/write.sh | built: DOS reads and prints them, but cannot edit them |
 | WR-24 | Co-editing with collaborators’ cursors and a presence list. Workgroup. | P1 | both | Workgroup | 3 |  |  | planned |
 | WR-25 | Mentions and assignments in comments, and changes since my last visit. Workgroup. | P1 | both | Workgroup | 3 |  |  | planned |
-| WR-26 | Mail merge from Base, Cards or a CSV file, to print or to Post. | P2 | Full | Standalone | 2 |  | t_wr_merge | partly built: from Cards, record files and CSV to print; Base (Phase 4) and Post (Phase 3) are seams; not in the DOS edition |
+| WR-26 | Mail merge from Base, Cards or a CSV file, to print or to Mail. | P2 | Full | Standalone | 2 |  | t_wr_merge | partly built: from Cards, record files and CSV to print; Base (Phase 4) and Mail (Phase 3) are seams; not in the DOS edition |
 | WR-27 | Live links: a table or chart drawn from a Calc range or a Base query, refreshed on open and before printing. | P2 | Full | Standalone | 2 |  | t_wr_link | partly built: tables and charts from Calc; queries need Base (Phase 4); DOS shows the title of a chart |
 | WR-28 | Thesaurus, and a style checker in the tradition of `style` and `diction`. | P2 | Full | Standalone | 2 |  | t_wr_thes, t_wr_style | partly built: the thesaurus is a hand-made list of 1,467 words; English only; not in the DOS edition |
 | WR-29 | Hyphenation in print. | P2 | Full | Standalone | 2 |  | tests/print/write.sh, t_print_sect | built |
@@ -181,7 +181,7 @@ Status: planned; partly built (the note says what is missing); implemented, unte
 | CL-8 | A command-line agenda for login scripts, `gus cal today`. | P1 | Full | Standalone | 2 |  | t_cal_io | built |
 | CL-9 | Tasks from Plan shown on their due dates. | P1 | Full | Standalone | 2 |  | t_links | built: not in the DOS edition |
 | CL-10 | Time zones from the system zone database. | P1 | Full | Standalone | 2 |  | t_cal_zone, t_cal_io | built: not in the DOS edition |
-| CL-11 | Invitations by mail through Post: accept, decline, tentative. | P1 | Full | Standalone | 2 |  | t_cal_zone, t_cal_tty | partly built: invitations are written to a file and answers read from one; sending, and answering those of others, wait for Post |
+| CL-11 | Invitations by mail through Mail: accept, decline, tentative. | P1 | Full | Standalone | 2 |  | t_cal_zone, t_cal_tty | partly built: invitations are written to a file and answers read from one; sending, and answering those of others, wait for Mail |
 | CL-12 | Shared calendars with roles, and colleagues’ calendars side by side. Workgroup. | P1 | Full | Workgroup | 3 |  |  | planned |
 | CL-13 | Free/busy look-up and find-a-time across attendees. Workgroup. | P1 | Full | Workgroup | 3 |  |  | planned |
 | CL-14 | Working hours and public holidays. | P2 | Full | Standalone | 2 |  | t_cal_zone, t_cal_tty | built: holidays that move with Easter are entered by hand; DOS shades the hours, but has no dialogs |
@@ -192,13 +192,13 @@ Status: planned; partly built (the note says what is missing); implemented, unte
 | CD-2 | Several books per user. | P0 | both | Standalone | 2 |  | t_cards_more | built: books of others are read-only and shared; 5,000 records in the test |
 | CD-3 | Search and find-as-you-type. | P0 | both | Standalone | 2 |  | t_cards | built |
 | CD-4 | vCard import and export. | P0 | both | Standalone | 2 |  | t_cards_io | built |
-| CD-5 | Groups and distribution lists, used by Post and Cal. | P1 | Full | Standalone | 2 |  | t_cards_more | built |
+| CD-5 | Groups and distribution lists, used by Mail and Cal. | P1 | Full | Standalone | 2 |  | t_cards_more | built |
 | CD-6 | Merging of duplicates. | P1 | Full | Standalone | 2 |  | t_cards_more | built: not in the DOS edition |
 | CD-7 | Labels, envelopes and phone lists in print. | P1 | Full | Standalone | 2 |  | t_cards_io, t_cards_more | built: envelopes were not tried on a printer |
 | CD-8 | Custom fields. | P1 | Full | Standalone | 2 |  | t_cards_more | built |
 | CD-9 | Birthdays and anniversaries shown in Cal. | P1 | Full | Standalone | 2 |  | t_links, t_cards_io | built: not in the DOS edition |
 | CD-10 | Shared books, and a directory of workgroup users with their presence. Workgroup. | P1 | Full | Workgroup | 3 |  |  | planned |
-| CD-11 | History with a contact: mail, meetings and documents. | P2 | Full | Standalone | 2 |  | t_gus_links | partly built: events, notes and documents; mail waits for Post; not in the DOS edition |
+| CD-11 | History with a contact: mail, meetings and documents. | P2 | Full | Standalone | 2 |  | t_gus_links | partly built: events, notes and documents; mail waits for Mail; not in the DOS edition |
 | CD-12 | Dial a number through a modem. | P2 | Full | Standalone | 2 |  | t_cards, t_term, tools/rig/term.py | implemented, untested: against a simulated modem; no real one was tried |
 | PL-1 | Task lists with title, notes, due date, priority and status. | P0 | both | Standalone | 2 |  | t_plan, t_plan_ui | built |
 | PL-2 | Subtasks as an outline. | P0 | both | Standalone | 2 |  | t_plan, t_plan_ui | built |
@@ -208,7 +208,7 @@ Status: planned; partly built (the note says what is missing); implemented, unte
 | PL-6 | Repeating tasks. | P1 | Full | Standalone | 2 |  | t_plan | built |
 | PL-7 | Tags and filters. | P1 | Full | Standalone | 2 |  | t_plan_ui | built |
 | PL-8 | iCalendar task import and export. | P1 | Full | Standalone | 2 |  | t_plan_io | built: not in the DOS edition |
-| PL-9 | Tasks created from mail and notes, linked back to their source. | P1 | Full | Standalone | 2 |  | t_plan_ui | partly built: from other modules, with the source; mail waits for Post |
+| PL-9 | Tasks created from mail and notes, linked back to their source. | P1 | Full | Standalone | 2 |  | t_plan_ui | partly built: from other modules, with the source; mail waits for Mail |
 | PL-10 | Shared lists with assignees, and tasks created from comments and chat. Workgroup. | P1 | Full | Workgroup | 3 |  |  | planned |
 | PL-11 | A text Gantt chart with dependencies. | P2 | Full | Standalone | 2 |  | t_plan, t_plan_ui | built |
 | PL-12 | Print: lists, boards and Gantt charts. | P2 | Full | Standalone | 2 |  | t_plan_io | built: not in the DOS edition |
@@ -221,7 +221,7 @@ Status: planned; partly built (the note says what is missing); implemented, unte
 | NT-5 | Quick capture from any module through the accessory, and from the shell. | P0 | both | Standalone | 2 |  | t_notes, t_notes_batch | built |
 | NT-6 | A daily journal page. | P1 | Full | Standalone | 2 |  | t_gus_links | built: not in the DOS edition |
 | NT-7 | Templates, including meeting notes. | P1 | Full | Standalone | 2 |  | t_gus_links | built: not in the DOS edition |
-| NT-8 | Links to any GUS object: document, range, record, event, message. | P1 | Full | Standalone | 2 |  | t_gus_links | partly built: positions in notes, contacts, events, tasks, documents of Write (heading, bookmark, paragraph), workbooks (cells) and decks (slide); messages wait for Post; not in the DOS edition |
+| NT-8 | Links to any GUS object: document, range, record, event, message. | P1 | Full | Standalone | 2 |  | t_gus_links | partly built: positions in notes, contacts, events, tasks, documents of Write (heading, bookmark, paragraph), workbooks (cells) and decks (slide); messages wait for Mail; not in the DOS edition |
 | NT-9 | Full-text search. | P1 | Full | Standalone | 2 |  | t_notes, t_find | built |
 | NT-10 | Export of a page or notebook to Write or Markdown. | P1 | Full | Standalone | 2 |  | t_notes, t_notes_batch | built |
 | NT-11 | Shared notebooks with co-editing, comments and history. Workgroup. | P1 | Full | Workgroup | 3 |  |  | planned |
@@ -230,7 +230,7 @@ Status: planned; partly built (the note says what is missing); implemented, unte
 | TA-1 | Channels and direct messages, with history kept on the server as plain text logs. | P0 | Full | Workgroup | 3 |  |  | planned |
 | TA-2 | Presence: online, idle or away, with a status line. | P0 | Full | Workgroup | 3 |  |  | planned |
 | TA-3 | Unread markers, and mention alerts on Desk. | P0 | Full | Workgroup | 3 |  |  | planned |
-| TA-4 | Posting from the shell with `gus talk send`, so scripts and `cron` jobs can report. | P0 | Full | Workgroup | 3 |  |  | planned |
+| TA-4 | Posting from the shell with `gus chat send`, so scripts and `cron` jobs can report. | P0 | Full | Workgroup | 3 |  |  | planned |
 | TA-5 | Threads: replies attached to a message. | P1 | Full | Workgroup | 3 |  |  | planned |
 | TA-6 | A chat pane beside any shared document. | P1 | Full | Workgroup | 3 |  |  | planned |
 | TA-7 | Links to documents, shown with their title and checked against the reader’s role. | P1 | Full | Workgroup | 3 |  |  | planned |
@@ -309,7 +309,7 @@ Status: planned; partly built (the note says what is missing); implemented, unte
 | LT-13 | One connection shared by all open documents. | P1 | GUS-NU | Workgroup | 3 |  |  | planned |
 | LT-14 | Co-editing of documents up to the standalone size limit. | P1 | GUS-NU | Workgroup | 3 |  |  | planned |
 | LT-15 | PDF export. | P2 | GUS-NU | Standalone | 2 |  | t_print | built |
-| LT-16 | Talk. | P2 | GUS-NU | Standalone | 2 |  |  | planned: needs the server of Phase 3 |
+| LT-16 | Chat. | P2 | GUS-NU | Standalone | 2 |  |  | planned: needs the server of Phase 3 |
 | LT-17 | A graphical page preview on the PC’s graphics adapter. | P3 | GUS-NU | Standalone | 5 |  |  | planned |
 | LT-18 | A 32-bit build for 386 machines, made only if the 16-bit budgets fail at the gate. | P3 | GUS-NU | Standalone | 5 |  |  | planned |
 | AD-1 | An installer for the disk root that adds the crunched binary, its links and its data files. | P0 | Full | Standalone | 1 |  | dist-check host | built: make install and install.sh in the Unix archives |

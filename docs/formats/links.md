@@ -18,8 +18,8 @@ A link is text, so it can stand in every document. `src/app/applink.c`
 - `%`, `#`, `|`, `[` and `]` in them are written `%25`, `%23` and so on. A whole
   link has less than 360 bytes and stands in one paragraph.
 - `[[Title]]` without `gus:` is a link to the note with this title (notes.md).
-- `mail:` at the beginning of PATH is kept for messages of Post. As long as there
-  is no Post the user is told so.
+- `mail:` at the beginning of PATH is kept for messages of Mail. As long as there
+  is no Mail the user is told so.
 
 | Document | Position |
 |---|---|

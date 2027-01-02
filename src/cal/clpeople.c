@@ -1,6 +1,6 @@
 /* clpeople.c -- who takes part in an event, and what they have answered
  * (CL-11). People come from Cards, groups as all who are in them. Sending an
- * invitation and getting the answers will be Post's work: here an invitation is
+ * invitation and getting the answers will be Mail's work: here an invitation is
  * written to a file, and the answer is one that is imported. */
 #include "cal_int.h"
 #include "guscards.h"
