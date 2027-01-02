@@ -44,7 +44,7 @@ More screens: [docs/SCREENS.md](docs/SCREENS.md).
 
 ## Trying it
 
-- [Release notes](docs/RELEASE-0.2.0-alpha2.md): what is new, the keys that changed, what DOS lacks, what is known to be wrong
+- [Release notes](docs/releases/RELEASE-0.2.0-alpha2.md): what is new, the keys that changed, what DOS lacks, what is known to be wrong
 - [Tester's guide](docs/TESTING.md) and the [feedback form](docs/FEEDBACK.md)
 - [Building it](docs/BUILD.md) for the host, DOS and the CMMC-68
 - [Architecture](docs/architecture.md) and the [specification](docs/spec.md)

@@ -29,14 +29,15 @@ implement them.
 - `make test-dos` the same tests built with Open Watcom, run under the emu2
   8086/DOS emulator. `make test-cmmc` the same tests inside NetBSD on the
   CMMC-68 emulator (takes seconds). `make check` = all three.
-- **Several implementers work in this tree at the same time.** Always pass
-  your own build directory so builds do not collide:
-  `make B=build/<yourname> test` (and `test-dos`, `test-cmmc`, `check`).
-  Never edit files outside the directories your brief gives you. If a file
-  outside your area fails to compile, someone is mid-edit: wait a minute and
-  retry; if it stays broken for more than ~5 minutes, build only your own
-  tests (`make B=... build/<yourname>/host/tests/t_xxx`, or temporarily work
-  with `TESTS=`-style direct invocations) and mention it in your report.
+- **Host first.** Build and test on the host while you work; the other two
+  targets run when a piece is complete.
+- **Several implementers work at the same time, each in a git worktree of his
+  own.** Commit there, on your own branch; the architect merges. Pass
+  your own build directory all the same: `make B=build/<yourname> test` (and
+  `test-dos`, `test-cmmc`, `check`). Edit only what your brief gives you.
+  The stash of git is shared by all worktrees: make a commit instead.
+- In a worktree deep in the tree four tests of Desk (`t_desk_files`, `t_desk_pane`,
+  `t_desk_tty`, `t_lin_desk`) can fail, because its path is too long for their screens.
 - **Write nothing outside `build/` and `dist/`**, and in `build/` only below your own
   directory (`docs/BUILD.md`, "Where things go"). `dist/` has the files of releases: for a
   trial of `make dist` add `DIST=build/<you>/dist`. Run tests through the rigs, from the root of
@@ -109,6 +110,12 @@ budget on DOS"), where the memory goes in `docs/phase3/dosmem.md`, and how overl
   loops; prefer shifts, 16-bit maths and running sums.
 - No FPU by default: no floating point at all outside `src/form/`.
 
+## Documents
+
+`docs/README.md` lists them, one line for each. What you build is described where its
+design is: replace what the design said, rather than adding a note below it. A new document
+gets its line in the list. `python3 tools/doccheck.py` finds dead links; `make dist-check` shows them.
+
 ## Style
 
 Short functions, `static` for everything private, a comment per function
@@ -125,5 +132,4 @@ characteristics measured, limits, gotchas). Do not paste code.
 ## Scratch files
 
 Keep temporary files in a private subdirectory named after your build
-directory (`build/<yourname>/tmp/`), never in a shared temp directory:
-several implementers run at once.
+directory (`build/<yourname>/tmp/`), never in a shared temp directory.

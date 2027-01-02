@@ -1,10 +1,11 @@
 # GUS architecture in diagrams
 
-A picture book of the code as it stands in 0.2.0-alpha1, at the end of Phases 1 and 2
-(Desk, Write, Calc, Show, Cards, Cal, Plan, Notes and Term on the CMMC-68, DOS and
-the host). The contracts are the
+A picture book of the code as it stands in 0.3.0-dev (January 2027): Desk, Write, Calc,
+Show, Cards, Cal, Plan, Notes and Term on the CMMC-68, DOS and the host, and the first form
+of the workgroup server `gusd`. The contracts are the
 public headers `src/*/gus*.h`; this file only shows how they fit together.
 Parts drawn with dashed lines are in the specification but not built yet.
+Which document says more about what: [README.md](README.md).
 
 Contents: [system context](#1-system-context) ·
 [libraries](#2-libraries-and-who-may-call-whom) ·
@@ -25,13 +26,14 @@ Contents: [system context](#1-system-context) ·
 [modules calling modules](#17-modules-calling-modules) ·
 [GUS.EXE](#18-memory-of-gusexe-on-a-640-kb-pc) ·
 [session services](#19-services-of-the-session) ·
-[linear mode](#20-linear-mode)
+[linear mode](#20-linear-mode) ·
+[co-editing](#21-co-editing)
 
 ## 1. System context
 
-What runs, and what it talks to. There is no daemon: sessions of different
-users meet only in the file system, through locks on the journals of shared
-documents.
+What runs, and what it talks to. GUS needs no daemon: sessions of different
+users meet in the file system, through locks on the journals of documents. Only who wants
+several people to change one document at the same time runs the server `gusd` (section 21).
 
 ```mermaid
 flowchart LR
@@ -57,7 +59,7 @@ flowchart LR
 
     FAR[another computer<br/>serial port or modem]
 
-    GD[gusd workgroup server<br/>Phase 3]:::planned
+    GD[gusd workgroup server<br/>one process, its store in /var/gus]
 
     T1 <-->|bytes: keys in,<br/>escape sequences out| S1
     T2 <-->|cells and scan codes| S1
@@ -72,7 +74,8 @@ flowchart LR
     S1 <-->|write, merge| K
     B <--> D
     B --> SP
-    S1 -.->|operations, presence,<br/>messages| GD
+    S1 <-->|operations and presence,<br/>over a Unix socket| GD
+    FAR2[a PC or another computer<br/>TCP or serial line]:::planned -.-> GD
 
     classDef planned stroke-dasharray: 5 5
 ```
@@ -86,6 +89,7 @@ the modules knows a module. Only `gusos` has per-platform code
 ```mermaid
 flowchart TB
     main[src/main<br/>module table, main]
+    gusd[src/gusd<br/>the workgroup server,<br/>a program of its own]
 
     subgraph modules[Modules]
         desk[src/desk<br/>Desk, file manager, viewer,<br/>Find in Files, home agenda]
@@ -101,7 +105,7 @@ flowchart TB
         later[Base, Post, Talk]:::planned
     end
 
-    app[src/app gusapp<br/>session, settings, recent, trash, reminders,<br/>clipboard, links, notifications, print queue]
+    app[src/app gusapp<br/>session, settings, recent, trash, reminders,<br/>clipboard, links, notifications, print queue,<br/>shared documents, people]
 
     subgraph shared[Shared services]
         edit[src/edit gusedit + gusstyle<br/>editor view, review marks,<br/>style sheets, text-to-print bridge]
@@ -111,18 +115,20 @@ flowchart TB
         rec[src/rec gusrec<br/>records, views, index,<br/>lists, generated forms]
         form[src/form gusform<br/>formulas, own doubles]
         tui[src/tui gustui + gusscr<br/>windows, menus, dialogs, commands,<br/>date picker, linear mode, screen engine, terminals]
-        doc[src/doc gusdoc<br/>open, apply, journal, undo, locks,<br/>two-stage save, history]
+        doc[src/doc gusdoc<br/>open, apply, journal, undo, locks,<br/>two-stage save, history,<br/>docxf, doclink, docserv, docmerge, docrem, docpres:<br/>one document on several machines]
         print[src/print gusprint<br/>layout, PostScript, PDF, PCL, Epson, text,<br/>hyphenation, kerning]
         text[src/text gustext<br/>text store, operations, formats,<br/>search, comments, suggestions, diff]
     end
 
     subgraph base[Base]
+        link[src/link guslink<br/>wire protocol, login, serial layer]
         io[src/io gusio]
         mem[src/mem gusmem<br/>handles to blocks of 32 KB or less]
         os[src/os gusos<br/>files, locks, time, terminal, serial ports,<br/>spooler, FPU card driver, EMS and XMS]
         core[src/core guscore<br/>strings, civil dates, recurrence,<br/>sort, checksums]
     end
 
+    gusd --> doc & link & edit & calc & rec
     main --> modules
     main --> app
     write & show & notes --> edit & spell & doc & print & text
@@ -141,7 +147,8 @@ flowchart TB
     chart --> print & form
     find --> text
     tui --> io & mem & os
-    doc --> io & mem & os
+    doc --> io & mem & os & link
+    link --> os
     text --> io & mem
     print --> io & mem
     form --> mem
@@ -286,7 +293,7 @@ sequenceDiagram
 ```
 
 Undo is the same path with the journal's stored inverse; an edit from
-another view of the document, or later from another author, arrives at every
+another view of the document, or from a colleague through `gusd`, arrives at every
 view through the same listener call.
 
 ## 6. Commands: keys, menus, palette, macros
@@ -349,7 +356,7 @@ flowchart TB
         LF[(holder line in the journal header:<br/>who, where, when)]
     end
 
-    REMOTE[remote back end<br/>operations from gusd]:::planned
+    REMOTE[docrem.c: operations of colleagues<br/>from gusd, transformed]
 
     V1 -->|operation| AP
     AP -->|complete: fill in what the inverse needs| DT
@@ -363,9 +370,7 @@ flowchart TB
     SV --> DT
     SV --> F
     LK --> LF
-    REMOTE -.-> AP
-
-    classDef planned stroke-dasharray: 5 5
+    REMOTE --> AP
 ```
 
 Operations are self-inverting (DR-11): `doc_apply` asks the type to complete
@@ -575,12 +580,14 @@ flowchart LR
 
 The legs of gate G2 (the week of each target, each vignette, the users, the power cuts) do not depend on
 one another and run side by side, each on a machine of its own. `G2_JOBS` says how many at a time (default: half of
-the processors). There are 53; with 16 at a time they take 11 min, as long as the week on DOS. A vignette is a
+the processors). With 16 at a time they take about 2 minutes, with the four users run 16 times. A vignette is a
 short piece of work with features that the week leaves out; two of them check all 191 functions of Calc,
 with and without the FPU card.
 
-What gate G2 found is in `docs/phase0/g2-report.md`, how a release is made in
-`docs/RELEASE.md`.
+What gate G2 does and found is in [phase0/g2-report.md](phase0/g2-report.md), how a release is made in
+[RELEASE.md](RELEASE.md), and every `make` target in [BUILD.md](BUILD.md). The server has rigs of its own:
+`make test-link` runs `gusd` with scripted clients, `make smoke-link` two sessions of GUS on one document, and
+`make fuzz` random sessions of several users against the transform.
 
 Cycle figures come from the guest's own clock in the CMMC-68 emulator
 (8 cycles per microsecond). The DOS emulator is not cycle-exact, so PC speed
@@ -713,13 +720,17 @@ flowchart TB
     subgraph conv[Conventional memory]
         dos[DOS, drivers]
         res[Resident code and data, 194 KB<br/>kit, editor and text hot paths, overlay manager,<br/>hot halves of modules, DGROUP about 21 KB]
-        ovl[Overlay area, 81 KB<br/>261 sections of at most 29 KB, loaded on call]
+        ovl[Overlay area, 81 KB<br/>some 260 sections of at most 29 KB, loaded on call]
         stack[Stack, 6 KB]
-        heap[gusmem heap: the rest, 352 KB under the emulator<br/>documents, records, resources in use]
+        heap[gusmem heap: the rest<br/>documents, records, resources in use]
     end
     exe[(GUS.EXE on disk<br/>overlay sections, resources;<br/>installed: a file for each module, CALC.OVL ...)]
     exe -.loads.-> ovl
 ```
+
+The budget: 264 KB must be free under emu2 with an empty document open in Write. That leaves 160 KB for
+documents on a 640 KB machine with DOS and the usual drivers loaded (106 KB). On 2027-01-01 it
+was 292 KB. `make room-dos` checks it, and [phase3/dosmem.md](phase3/dosmem.md) says where every byte goes.
 
 How it is linked (DR-20):
 
@@ -790,3 +801,46 @@ flowchart LR
 Ctrl+^ asks with `TUI_LN_WHERE` for the place, a second time with `TUI_LN_ALL` for the whole
 window. The words are in the module's `*say.c` (`casay.c`, `clsay.c`, `cdsay.c`, `plsay.c`, `shsay.c`,
 `recsay.c`, `chsay.c`).
+
+## 21. Co-editing
+
+Several people change one document at the same time (Phase 3). Two things make it work, and each has its design:
+the transform ([phase3/transform.md](phase3/transform.md)) and the server with its protocol
+([phase3/server.md](phase3/server.md)). What is built and what is not: [phase3.md](phase3.md).
+
+A shared document is **an ordinary file** in the user's data directory, the local copy, with a link file beside it.
+Modules open, change, save and close it as any other and know nothing of the server. So a user whose link is gone
+goes on working, and a key costs what it always did: nobody waits for the server.
+
+```mermaid
+flowchart LR
+    subgraph ann[Session of Ann]
+        MA[Write, Calc, Cards ...] -->|doc_apply| DA[gusdoc<br/>local copy, journal]
+        DA <--> LA[doclink.c<br/>one batch in flight, the rest waits,<br/>transforms what comes against both]
+        LA <--> RA[docrem.c: finds the server,<br/>attaches, tries again<br/>lkclient.c: HELLO, login, frames]
+    end
+    subgraph srv[gusd: one process, one loop]
+        GL[gdlink.c, gdloop.c<br/>links, login, queues] <--> SV[docserv.c<br/>gives batches their order,<br/>transforms each against what<br/>its sender had not seen]
+        SV --> DS[gusdoc<br/>the server's copy and its journal]
+        GP[gdpres.c: who is there, and where]
+        GL <--> GP
+    end
+    BOB[Session of Bob:<br/>the same parts]
+    RA <-->|a batch of operations,<br/>an acknowledgement, or the batches of others| GL
+    GL <--> BOB
+    PE[docpres.c, apppeers.c, apppeople.c<br/>marks of colleagues, People] --- RA
+    TL[appshare.c, appremote.c<br/>what the user is told] --- RA
+```
+
+1. A change is applied at once at its author's. `doclink.c` sends what has gathered as one batch and waits for the
+   answer before it sends the next.
+2. The server's order is the only order there is. `docserv.c` rewrites a batch against the batches that its sender had
+   not seen, applies it, and sends it to the others and an acknowledgement to the sender.
+3. Each client rewrites what comes against its own work that the server has not answered yet. After that all copies are the same; a
+   checksum over the document finds out if not.
+4. A change that cannot be kept is taken out again at its author's. Whoever loses work that way is told, with the name of the colleague.
+5. A client that was away sends its work as one merged change (`docmerge.c`, `src/text/txmap.c`).
+
+How two operations are rewritten against each other is the affair of each type: `src/text/txxf.c` (texts),
+`src/calc/caxf.c` (sheets), `src/rec/recxf.c` (records). `docxf.c` does it for lists of operations. All of these give the same result on
+all three targets; recorded sessions check that (`t_xfconf`).

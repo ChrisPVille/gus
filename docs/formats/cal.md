@@ -1,4 +1,4 @@
-# Calendars -- .grf files with the schema `cal`
+# Calendars: `.grf` files with the schema `cal`
 
 A calendar of Cal is a record file ([grf.md](grf.md)); this page says what its
 fields mean. The user's own calendars are all files of this kind in the

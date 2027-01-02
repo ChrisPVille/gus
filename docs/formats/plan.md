@@ -1,4 +1,4 @@
-# Plans -- the schema `plan`
+# Plans: `.grf` files with the schema `plan`
 
 A plan is a [record file](grf.md) with `%schema plan`. One file has all tasks
 of a person; the lists (Home, Office) are names in it. The user's own plan is

@@ -24,8 +24,8 @@ time (default: half of the processors); the results are the same with G2_JOBS=1.
 
 BUILDDIR/gate2/<target> gets the screen of each step that failed (dayN-failNN.txt),
 all that was sent to the terminal (dayN.tty), the state after each day and
-resultN.json, from which --report writes the tables of docs/phase0/g2-report.md
-(g2report.py).
+resultN.json, from which --report prints the tables of a report (g2report.py). What
+the gate is and what it found: docs/phase0/g2-report.md.
 The exit status is 1 if a step failed, or the typing of four users is over its budget
 by more than twice the error. Other missed budgets are shown and do not fail the gate.
 """

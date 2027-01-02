@@ -83,7 +83,10 @@ install: $(if $(filter cmmc,$(TARGET)),$(B)/pkg/cmmc/gus,$(B)/release/gus) $(DIC
 uninstall:
 	@sh tools/release/data/install.sh -u -p "$(PREFIX)" -d "$(DESTDIR)"
 
+# The dead links of the documents are only shown for now: to have them fail, take away
+# the "-". They do not depend on the packages, so this comes first.
 dist-check:
+	-@python3 tools/doccheck.py
 	@EMU2=$(EMU2) python3 tools/release/distcheck.py --version $(VERSION) --dist $(DIST)/$(VERSION) $(B)
 
 release:

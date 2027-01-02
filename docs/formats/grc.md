@@ -1,4 +1,4 @@
-# TUI resources: `.grc` (version 1)
+# Resources: `.grc` (version 1)
 
 Menus, dialogs, strings, commands, key maps and key contexts are defined in
 text files under `src/res/` and compiled on the build host by `tools/grc.py`

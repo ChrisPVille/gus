@@ -1,4 +1,4 @@
-# .gsp -- packets of changes, and .gsx -- what two machines have in common
+# Packets of changes: `.gsp`, and `.gsx`, what two machines have in common
 
 A packet carries what has changed in some documents to another machine, by
 floppy, mail or file transfer (LT-10, SY-8). `src/sync` (gussync.h) writes and

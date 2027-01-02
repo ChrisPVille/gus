@@ -1,4 +1,4 @@
-# .grf -- record files
+# Record files: `.grf` (version 1)
 
 A record file holds the records of one kind: the contacts of Cards, the events
 of Cal, the tasks of Plan. It is text (FF-1), one record to a line, so that

@@ -1,4 +1,4 @@
-# Index of a record file (`.gi`), version 1
+# The index of a record file: `.gi` (version 1)
 
 Beside a record file (grf.md) GUS keeps an index: where the records are, the
 orders that views had, and a few bytes for each record that Cal and Plan look

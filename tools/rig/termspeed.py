@@ -6,7 +6,7 @@ machine in it, beside the same shell on a bare pty (OWN-19).
 
 Each line: the time from sending to what the user waits for on the screen
 (median and worst), and the bytes that went to the outer terminal. --check
-fails if Term misses its budget (docs/phase2a.md, H, OWN-19).
+fails if Term misses its budget (docs/history/phase2a.md, "The budget of Term").
 """
 import argparse, fcntl, os, pty, select, shutil, struct, subprocess, sys, termios, time
 
