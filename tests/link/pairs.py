@@ -364,8 +364,46 @@ def again(leg):
     leg.stop()
 
 
-LEGS = [("pair", pair), ("lost", lost), ("sending", sending), ("slow", slow), ("restart", restart),
-        ("again", again)]
+def people(leg):
+    """Each sees where the other one is, and how he comes, goes and is found."""
+    text(leg, "minutes.gw")
+    leg.start()
+    ann = Session(leg, "ann", leg.addr())
+    ann.until(smoke.State("Shared"))
+    ann.go(2)
+    need(" D " not in ann.last(), "somebody is there: " + ann.last())
+    bob = Session(leg, "bob", leg.addr())
+    bob.until(smoke.State("Shared"))
+    # A window that fills the screen has no left border, where the marks are.
+    for s in ann, bob:
+        s.keys(["\x1b", "w", "z"])
+    # Both have one account, so the second one gets the next letter.
+    ann.until(lambda: " D " in ann.last())
+    bob.until(lambda: " C " in bob.last())
+    bob.keys([DOWN, DOWN, END])
+    ann.until(lambda: ann.screen.row(5)[2] == "D")
+    ann.golden("people-ann")
+    # The mark goes with the text that stands at it.
+    ann.keys(["\r"])
+    ann.until(lambda: ann.screen.row(6)[2] == "D", 5)
+    need(ann.screen.row(5)[2] != "D", str(ann.screen))
+    # People, and to where he is.
+    ann.keys(["\x1b", "v"], 1)
+    ann.keys("e", 1)
+    ann.until("In This Document")
+    ann.golden("people-list")
+    ann.keys(["\r"], 1)
+    ann.until("Par   4", 5)
+    bob.until(lambda: bob.screen.row(6)[2] == "C")
+    # His link breaks off: he is gone for her within a moment.
+    bob.quit()
+    ann.until(lambda: " D " not in ann.last() and ann.screen.row(6)[2] != "D", 5)
+    ann.quit()
+    leg.stop()
+
+
+LEGS = [("people", people), ("pair", pair), ("lost", lost), ("sending", sending), ("slow", slow),
+        ("restart", restart), ("again", again)]
 
 
 def one(job):

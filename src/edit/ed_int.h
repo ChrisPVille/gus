@@ -303,6 +303,11 @@ int ed_ins_end(EdIns *in);
 /* Starts an undo step, removing the selection. */
 int ed_step(EdView *v);
 
+/* edpeer.c: colleagues. Over row y, which was painted; TUI_EV_PEERS. */
+void ed_peers_paint(EdLine *l);
+/* Puts their letters behind those of ed_letters(), within 8 cells. */
+void ed_peers_stat(const Doc *d, char *what);
+
 /* edsug.c: for changes in suggest mode, as part of the current step */
 void ed_sug_begin(EdView *v, TxSug *s);
 /* Sets attributes of the paragraph at pos, or suggests it, in the current

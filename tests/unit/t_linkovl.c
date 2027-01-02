@@ -17,6 +17,7 @@
 #include "ca_ui.h"
 #include "cd_int.h"
 #include "gusedit.h"
+#include "apppeers.h"
 #ifdef GUS_DOS
 #include <dos.h>
 #endif
@@ -284,6 +285,50 @@ static u16 spell(int type, const char *what, int with, u16 most, u16 limit)
     return k.all;
 }
 
+/* Three colleagues, whose marks are on the lines where he works. */
+static DocPres *pres;
+
+static void colleagues(int type)
+{
+    static const u32 at[3][5] = {
+        { 3, 5, 0, 0, 0 }, { 1, 3, 1, 2, 2 }, { 2, 0, 0, 0, 0 }
+    };
+    u8 buf[25];
+    DocPeer *p;
+    DocPlace *next;
+    LkMsg m;
+    u16 n;
+    int i, k;
+
+    for (i = 0; i < 3; i++) {
+        memset(&m, 0, sizeof m);
+        m.u.who.here = 1;
+        m.u.who.slot = (u8)(i + 2);
+        m.u.who.mark = (u8)('B' + i);
+        m.u.who.name.p = (const u8 *)"bob";
+        m.u.who.name.n = 3;
+        CHECK_EQ(doc_pres_who(&pres, mine, 1, &m), GE_OK);
+        memset(&m, 0, sizeof m);
+        for (k = n = 0; k < 5; k++)
+            CHECK_EQ(lk_num_put(at[type][k] + (k == 1 && type == CALC ? i : 0), buf,
+                                sizeof buf, &n), GE_OK);
+        m.u.presence.slot = (u8)(i + 2);
+        m.u.presence.count = type == CALC ? 5 : 2;
+        m.u.presence.at.p = buf;
+        m.u.presence.at.n = n;
+        doc_pres_came(pres, mine, &m);
+    }
+    k = 0;
+    for (p = doc_peers(mine); p != NULL; p = p->next, k++) {
+        next = p->shown.next;
+        p->shown = p->at;
+        p->shown.next = next;
+    }
+    CHECK_EQ(k, 3);
+    tui_win_invalidate(tui_win_active(), 0, 0, 0, 0);
+    tk_drain();
+}
+
 static void write_text(const char *path, const char *const *lines)
 {
     OsFile f = os_open(path, OS_WR | OS_CREATE | OS_TRUNC);
@@ -359,6 +404,11 @@ static void session(int type, u16 limit)
         (void)spell(type, "formulas, attached", 1, own, 0);
         formulas = 0;
     }
+    app_peers_start();
+    colleagues(type);
+    (void)spell(type, "keys, with three colleagues there", 1, 0, 0);
+    doc_pres_end(&pres, mine);
+    app_peers_end();
     for (i = 0; i < POSTS; i++) {
         doc_ops_free(&post[i].ops);
         doc_ops_free(&post[i].names);

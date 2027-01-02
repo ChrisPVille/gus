@@ -166,7 +166,7 @@ Without it the machine is faster than the real one.
 | `make test` | unit tests on this machine, and `test-link` | 32 s with 32 processors, 7 min one after the other |
 | `make test-link` | the workgroup server `gusd` and its clients, `tests/link`: 30 legs, each with a store and a clock of its own; `ARGS="fuzz links"` only those whose names begin so, `-v` what gusd logs, `VT=0` in real time | 4 s |
 | `make test-link-cmmc` | `gusd` and two clients in NetBSD, one session of each type, and what a batch costs the server | 4 min |
-| `make smoke-link` | two sessions of GUS at terminals and `gusd`: they write in one text, lose the link and get it back; `GOLD=1` writes the golden screens anew | 4 s |
+| `make smoke-link` | two sessions of GUS at terminals and `gusd`: they write in one text, see each other's cursors, lose the link and get it back; `GOLD=1` writes the golden screens anew | 4 s |
 | `make smoke-link-cmmc` | `gusd` and two sessions in NetBSD in the emulator, and how long a key takes | 6 s |
 | `make test-dos` | the same under emu2 | 50 s |
 | `make test-cmmc` | the same in NetBSD in the emulator | 90 s |

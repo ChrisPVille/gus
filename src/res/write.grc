@@ -348,6 +348,7 @@ menu MENU_WRITE KC_EDIT
     item "As &Accepted" view.accepted
     item "&Original" view.original
     separator
+    item "P&eople..." view.people
     item "&Preview" file.preview
   end
   popup "Forma&t"

@@ -231,6 +231,8 @@ static void leave(GdLink *l, int channel)
         return;
     k->doc = NULL;
     g->slot[k->slot].link = NULL;
+    if (k->state == GD_C_LIVE)
+        gd_who_tell(g, k->slot, 0);
     doc_srv_leave(g->s, k->slot);
     g->here--;
     g->left_at = os_ticks();
@@ -399,7 +401,7 @@ void gd_doc_open(GdLink *l, int channel, const LkOpen *o)
     m.channel = (u8)channel;
     a->role = k->role;
     a->slot = k->slot;
-    a->mark = (u8)(slot < 26 ? 'A' + slot : '0' + slot - 26);   /* L13 */
+    a->mark = g->slot[slot].mark = (u8)gd_mark(g, slot, l->user);
     a->replica = g->slot[slot].replica;
     a->epoch = EPOCH;
     a->rev = doc_srv_rev(g->s);
@@ -412,6 +414,7 @@ void gd_doc_open(GdLink *l, int channel, const LkOpen *o)
         a->offset = k->at;
     }
     gd_send(l, &m, NULL);
+    gd_who_all(g, slot);
 }
 
 /* ================= messages ================= */
@@ -464,12 +467,19 @@ int gd_doc_msg(GdLink *l, int channel, const LkMsg *m)
         return GE_OK;
     case LK_CATCHUP:
         no_copy(k);
-        k->state = GD_C_LIVE;
+        if (k->state != GD_C_LIVE) {
+            k->state = GD_C_LIVE;
+            gd_who_tell(k->doc, k->slot, 1);
+        }
         (void)doc_srv_join(k->doc->s, k->slot, l->user);
         return deal(l, channel, m);
     case LK_OP:
         /* He has to have caught up. */
         return k->state == GD_C_LIVE ? deal(l, channel, m) : GE_FORMAT;
+    case LK_PRESENCE:
+        if (k->state == GD_C_LIVE)
+            gd_presence(k->doc, k->slot, m);
+        return GE_OK;
     }
     return GE_OK;                       /* of later steps */
 }

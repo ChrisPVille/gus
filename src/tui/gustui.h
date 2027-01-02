@@ -35,6 +35,8 @@ enum {
     TR_ERROR, TR_PRESENCE, TR_TEXT_NOTE, TR_TEXT_INS, TR_TEXT_DEL,
     TR_TEXT_HEAD,               /* the cursor's cell of a selection */
     TR_TEXT_TAG,                /* the tags of Show Marks */
+    TR_PRESENCE_AT,             /* a colleague's cursor; TR_PRESENCE: what he has
+                                 * selected */
     TR_COUNT
 };
 
@@ -157,6 +159,7 @@ void tui_key_name(u16 key, char *buf, u16 size);
 #define TUI_EV_ESC 9            /* asked before Esc waits for the next key, as
                                  * it does where there is no Alt: a window that
                                  * needs Esc itself at once returns 1 */
+#define TUI_EV_PEERS 10         /* colleagues in a shared document: docpres.h */
 #define TUI_EV_CHAR 7           /* a key that maps to no command and is a
                                  * printable character: key holds it */
 
@@ -231,6 +234,11 @@ void tui_win_set_title(TuiWin *w, const char *title);
 void tui_win_caption(TuiWin *w, const void *doc, const char *name,
                      int read_only, const char *title);
 const char *tui_win_title(const TuiWin *w);
+/* Characters in the left border, one beside each of the n client rows: 0: the border,
+ * with TUI_EDGE_MORE: there is more than that. NULL: none any more. Rows that differ
+ * from the last call are painted. A window that fills the screen has no such border. */
+#define TUI_EDGE_MORE 0x80
+void tui_win_edge(TuiWin *w, const u8 *marks, int n);
 /* Client size in cells. */
 int tui_win_width(const TuiWin *w);
 int tui_win_height(const TuiWin *w);
@@ -284,6 +292,9 @@ TuiWin *tui_win_active(void);
 /* Windows in z-order from the top; for the window list (DK-6). */
 TuiWin *tui_win_first(void);
 TuiWin *tui_win_next(const TuiWin *w);
+/* 1 from when its class is told to destroy it: it takes no event any more. Closing the
+ * document of a window can lead to events for all the others. */
+int tui_win_going(const TuiWin *w);
 int tui_win_count(void);
 /* The area between menu bar and status line. */
 void tui_work_area(ScrRect *r);
@@ -382,6 +393,7 @@ int tui_idle_add(int (*fn)(void *ctx), void *ctx);
 /* 1 if there was no input for OS_TTY_QUIET ms: what is to be shown when the
  * user pauses. Until then return 0; the call comes again. */
 int tui_quiet(void);
+u32 tui_still(void);            /* ms since the last input */
 #ifndef GUS_DOS
 /* For an idle function with a step that is long and cannot be divided: 1 if no
  * key came for ms. If 0, return 0, too; the call comes again at that time. */

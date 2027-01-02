@@ -425,19 +425,19 @@ static int working(const ClWin *w, int hour)
     return hour * 60 + 59 >= from && hour * 60 < to;
 }
 
-static void row_line(const ClWin *w, int row, int y, int width)
+static void row_line(const ClWin *w, int row, int y, int x0, int width)
 {
     const ClRow *r;
     const ClItem *t = NULL;
     char buf[140];
     ScrAttr a = tui_attr(TR_TEXT);
-    int x = w->view == CL_DAY ? HOUR_W : DATE_W, sel = row == (int)w->cur;
+    int x = x0 + (w->view == CL_DAY ? HOUR_W : DATE_W), sel = row == (int)w->cur;
 
     if (row >= (int)w->nrows) {
         buf[0] = 0;
         if (row == 0 && w->nrows == 0 && !w->g.busy)
             gus_strlcpy(buf, tui_str(STR_CL_NOTHING), sizeof buf);
-        put(w, 0, y, width, buf, a);
+        put(w, x0, y, width - x0, buf, a);
         return;
     }
     r = &w->row[row];
@@ -453,7 +453,7 @@ static void row_line(const ClWin *w, int row, int y, int width)
         gus_date_text(buf + 4, w->g.first + t->off);
         memmove(buf + 4, buf + 9, 6);
     }
-    put(w, 0, y, x, buf, sel && (t == NULL || scr_caps()->colors) ? tui_attr(TR_TEXT_SEL)
+    put(w, x0, y, x - x0, buf, sel && (t == NULL || scr_caps()->colors) ? tui_attr(TR_TEXT_SEL)
         : tui_attr(w->view == CL_DAY && !working(w, (int)r->hour)
                    ? TR_TEXT_DIM : TR_HEADING));
     if (t == NULL) {
@@ -500,14 +500,18 @@ static void paint_details(const ClWin *w, int x)
 static void paint_rows(const ClWin *w, int y0, int y1)
 {
     int right = cl_right(w), width, x0, x1, y;
+    const int lead = cl_lead(w);
 
     width = right ? right - 2 : tui_win_width(w->win);
     tw_dirty_cols(w->win, &x0, &x1);
     if (x0 < width)
         for (y = GUS_MAX(y0, CL_HEAD); y < y1; y++) {
-            if (y < (int)w->fill || w->nrows == 0)
-                row_line(w, (int)w->top + y - CL_HEAD, y, width);
-            else
+            if (y < (int)w->fill || w->nrows == 0) {
+                row_line(w, (int)w->top + y - CL_HEAD, y, lead, width);
+                if (lead)
+                    rec_peer_put(w->win, 0, y,
+                                 cl_row_mark(w, (int)w->top + y - CL_HEAD));
+            } else
                 put(w, 0, y, width, "", tui_attr(TR_TEXT));
         }
     if (right == 0 || x1 <= width || y1 <= CL_HEAD)

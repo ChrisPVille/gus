@@ -2,6 +2,7 @@
  * for texts of several lines. */
 #include "rec_int.h"
 #include "gusedit.h"
+#include "docpres.h"
 #include "gusos.h"
 #include "tui_dlg.h"
 #include "gusres.h"
@@ -11,6 +12,7 @@
 #define LABEL_W 12
 #define ID_FIELD 5000           /* + place in the form */
 #define ID_BUTTON 5100          /* of a memo or a reference */
+#define ID_MARK 5200            /* a colleague in a field */
 #define EDIT_MAX 255
 #define PICK_W 7                /* width of the button for a reference */
 
@@ -22,7 +24,10 @@ typedef struct Form {
     int n;
     char buf[EDIT_MAX + 1];
     char now[EDIT_MAX + 1];
+    TuiDlg *d;
 } Form;
+
+static Form *open_form;         /* the one of a shared document, or NULL */
 
 static const RecField *info(const Form *m, int i)
 {
@@ -162,6 +167,36 @@ static int take(TuiDlg *d, Form *m)
     return m->f->check == NULL || m->f->check(m->f->ctx, m->r);
 }
 
+/* ================= colleagues ================= */
+
+void rec_form_peers(void)
+{
+    Form *m = open_form;
+    char buf[2];
+    int i;
+
+    buf[1] = 0;
+    for (i = 0; i < m->n; i++) {
+        buf[0] = (char)(rec_peer_mark(m->f->doc, m->r->id, 1UL + m->field[i]) &
+                        ~TUI_EDGE_MORE);
+        tui_dlg_set_text(m->d, ID_MARK + i, buf);
+    }
+}
+
+void rec_form_place(DocPlace *own)
+{
+    const Form *m = open_form;
+    int id;
+
+    own->at[0] = m->r->id;
+    own->at[1] = 0;
+    id = m->d->focus >= 0 ? (int)m->d->ctl[m->d->focus].id : 0;
+    if (id >= ID_BUTTON && id < ID_BUTTON + m->n)
+        id -= ID_BUTTON - ID_FIELD;
+    if (id >= ID_FIELD && id < ID_FIELD + m->n)
+        own->at[1] = 1UL + m->field[id - ID_FIELD];
+}
+
 /* ================= the dialog ================= */
 
 static void edit_memo(TuiDlg *d, Form *m, int i)
@@ -246,6 +281,7 @@ static ResCtl *add_field(ResCtl *c, const Form *m, int i, int x, int y, int w)
 int rec_form_run(const RecForm *f, RecDraft *r)
 {
     int most = rec_field_count(r->set), rows, cols, i, w, id = IDCANCEL;
+    const int shared = f->doc != NULL && doc_share(f->doc) != 0;
     Form *m = (Form *)mem_pcalloc(sizeof *m);
     ResCtl *ctl, *c;
     const char *topic;
@@ -257,7 +293,7 @@ int rec_form_run(const RecForm *f, RecDraft *r)
     else
         for (most = i = 0; i < rec_field_count(r->set); i++)
             most += !rec_hidden(rec_field_info(r->set, i));
-    ctl = (ResCtl *)mem_pcalloc((u16)((2 * MOST + 2) * sizeof *ctl));
+    ctl = (ResCtl *)mem_pcalloc((u16)((3 * MOST + 2) * sizeof *ctl));
     if (m != NULL && ctl != NULL) {
         m->f = f;
         m->r = r;
@@ -274,6 +310,9 @@ int rec_form_run(const RecForm *f, RecDraft *r)
         c = ctl;
         for (i = 0; i < m->n; i++)
             c = add_field(c, m, i, 2 + i / rows * (w + 2), 1 + i % rows, w);
+        for (i = 0; i < m->n && shared; i++)
+            c = add(c, RC_TEXT, ID_MARK + i, 1 + i / rows * (w + 2), 1 + i % rows, 1,
+                    "");
         memset(&rd, 0, sizeof rd);
         rd.title = f->title;
         rd.w = (u8)(cols * (w + 2) + 4);
@@ -294,7 +333,15 @@ int rec_form_run(const RecForm *f, RecDraft *r)
                 tui_dlg_focus(d, info(m, i)->type == REC_T_MEMO
                               ? ID_BUTTON + i : ID_FIELD + i);
         topic = tui_help_context(f->topic);
+        m->d = d;
+        if (shared) {
+            open_form = m;
+            rec_form_doc = f->doc;
+            rec_form_peers();
+        }
         id = tui_dlg_run(d);
+        open_form = NULL;
+        rec_form_doc = NULL;
         tui_help_context(topic);
     }
     tui_dlg_free(d);

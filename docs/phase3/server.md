@@ -438,7 +438,7 @@ each):
 | OP with a short formula | 32, 41 | `=SUM(B1:B8)`, `=ROUND(B7*1.19,2)` |
 | OP with one field of a record, 12 characters | 29, derived | the bare `s` is 17 |
 | A REMOTE is always one byte longer than its OP | | |
-| PRESENCE in a text, from the client and to a colleague | 8, 9 | 3, 1 slot (to a colleague), 1 state, 1 count, 2 position, 1 length of the selection |
+| PRESENCE in a text, from the client and to a colleague (9, 10 from position 16,384 on) | 8, 9 | 3, 1 slot (to a colleague), 1 state, 1 count, 2 position, 1 length of the selection |
 | PING, PONG | 4 | 3, 1 |
 | On a serial line each of these | 6.3 more, measured | one packet (1.3) |
 
@@ -1733,6 +1733,39 @@ its label. Cal's month and week views show no cursors, only the last line.
 |                                               |                               v|
 | Enter Edit  Ctrl+N New  Esc 8 Delete  Ctrl+F Find    5 of 5    BK    Shared    |
 ```
+
+**As built in L13** (`docpres.c`, `apppeers.c`, `apppeople.c`; `edpeer.c`, `capeer.c`,
+`recpeer.c`, `clpeer.c`; `txplace.c`, `caplace.c`, `recplace.c`; in the server `gdpres.c`),
+where it says more than the text above or something else:
+
+- The server tells of somebody when his channel goes live (CATCHUP), not at OPEN, and tells
+  him after OPENED of those who are live. It keeps no cursor: who hears that somebody has
+  come sends his own again. A PRESENCE is not passed to a link for which more than 480
+  bytes wait (the low mark of 1.10), and a client sends none while anything waits.
+- A colleague's place is there twice: `at`, the truth, and `shown`, what is painted. Both
+  go through every operation; only the idle work, after 250 ms without a key, makes
+  `shown` equal to `at` and paints the cells of both. A place that comes is moved over what
+  the user has done and the server does not have (`fly` and `buf`).
+- PRESENCE has no revision. If changes of others came within a second of sending one, the
+  place may be off at the colleagues; it is sent once more when they have been quiet for
+  a second.
+- In a record set the number of the field counts from 1, and 0 says: in the list.
+- A Write window that fills the screen has no left border, so no mark stands there: the
+  character at the cursor, the last line and People show the colleague.
+- In the last line of Write the marks share the field with the letters of the formatting
+  (from its fourth cell on, or behind them), in Calc they end the field of the sum.
+  A field of their own would push others out at 80 columns. "BK+1" above is for more
+  than four people; three show as "BKP".
+- On a place with several the mark is the first, in the look `TR_PRESENCE_AT` (bold).
+- People: in Calc, which has no View menu, it is in Sheet. The last line has the hint of
+  every dialog. Somebody away for five minutes has ", away" behind his place.
+- Plan shows the marks, but cannot be attached yet: `pl_type` has no `DocCo`. Notes and
+  Show use the editor and have no marks: their windows do not ask it for them.
+
+A typed key where others are costs 10,000 to 20,000 cycles more with three of them
+(`b_edit`: 141,000 to 156,000 at the end of a line, 184,000 to 196,000 within it), nothing
+where nobody is. A colleague's cursor that comes: 200,000 cycles of idle work and 25 bytes to
+the terminal; 265,000 with a selection of 40 characters.
 
 **Who is here.** View, People (`view.people`) lists them, and Enter goes to where the
 chosen one is. Follow mode (SY-18) is not part of Phase 3.

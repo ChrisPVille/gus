@@ -4,6 +4,7 @@
 #include "gtest.h"
 #include "t_cal.h"
 #include "appprint.h"
+#include "t_peer.h"
 
 /* A stored screen. The views fill in slices; where text has come and gone on
  * the way, a blank may be left bold, which nobody sees. So the screen is sent
@@ -50,6 +51,58 @@ static void test_views(void)
     RUN(agenda);
     ca_drain();
     gold("cal_agenda_vt100");
+    CHECK(vterm_matches_screen(&tt_vt));
+    ca_end();
+}
+
+/* Colleagues in the lists: the day and the agenda have a column for them. */
+static void test_colleagues(void)
+{
+    static const Step day[] = { { 0, "\r", 0 } };
+    static const Step agenda[] = { { 0, "a", 0 } };
+    static const Step month[] = { { 0, "m", 0 } };
+    char where[40];
+
+    ca_book("v.grf");
+    ca_tty("v.grf");
+    peer_begin(cl_wins->cal[0]->doc);
+    who(2, 1);
+    who(4, 1);
+    at(2, 0, 2, 2, 0, 0, 0, 0);         /* the dentist */
+    at(4, 0, 2, 2, 0, 0, 0, 0);
+    who(3, 1);
+    at(3, 0, 2, 9, 1, 0, 0, 0);         /* lunch */
+    rest(600);
+    gold("cal_peers_month_vt100");
+    RUN(day);
+    ca_drain();
+    gold("cal_peers_day_vt100");
+    dt_start();
+    at(3, 0, 2, 10, 0, 0, 0, 0);
+    rest(600);
+    dt_bytes("a colleague goes to another event", 60);
+    RUN(agenda);
+    ca_drain();
+    gold("cal_peers_agenda_vt100");
+    /* His own, and going to where one is. */
+    still = 0;
+    rest(600);
+    CHECK(mine.u.presence.at.p[0] != 0);
+    app_peers.d = d;
+    app_peers.p = doc_peers(d);         /* bertram */
+    app_peers.buf = where;
+    app_peers.size = sizeof where;
+    CHECK_EQ(app_peers_top(PEERS_WHERE), 1);
+    CHECK_STR(where, "Dentist");
+    CHECK_EQ(app_peers_top(PEERS_GO), 1);
+    ca_drain();
+    CHECK(cl_marked(cl_wins) != NULL);
+    CHECK_EQ(rec_id(cl_wins->cal[0]->set, cl_marked(cl_wins)->no), 2);
+    RUN(month);
+    ca_drain();
+    peer_end();
+    ca_drain();
+    CHECK_EQ(cl_lead(cl_wins), 0);
     CHECK(vterm_matches_screen(&tt_vt));
     ca_end();
 }
@@ -455,6 +508,7 @@ int main(int argc, char **argv)
 {
     ca_main(argc, argv);
     GT_RUN(test_views);
+    GT_RUN(test_colleagues);
     GT_RUN(test_strip);
     GT_RUN(test_small);
     GT_RUN(test_large);

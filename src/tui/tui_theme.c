@@ -65,7 +65,8 @@ static const u8 roles[TR_COUNT][4] = {
     /* TEXT_INS */ { U, P(10, 0), P(10, 0), P(15, 0) },
     /* TEXT_DEL */ { R | U, P(7, 4), P(12, 0), P(8, 0) },
     /* TEXT_HEAD */ { B | U, P(0, 6), P(0, 6), P(15, 0) },
-    /* TEXT_TAG */ { R, P(0, 2), P(0, 2), P(0, 7) }
+    /* TEXT_TAG */ { R, P(0, 2), P(0, 2), P(0, 7) },
+    /* PRESENCE_AT */ { U | B, P(0, 2), P(0, 2), P(15, 0) }
 };
 
 /* Colours of italic, underlined and typewriter text. Cyan and green cannot

@@ -27,6 +27,7 @@ int ca_op_bare(const u8 *op, u16 n, u8 *out, u16 cap, u16 *outlen);
 int ca_bare_full(CaBook *b, const u8 *op, u16 n, u8 *out, u16 cap,
                  u16 *outlen);
 int ca_bare_apply(CaBook *b, const u8 *op, u16 n);
+void ca_place(const u8 *op, u16 n, DocPlace *first);     /* caplace.c: DocCo.place */
 extern const DocCo ca_co;       /* what else co-editing needs */
 /* A CO_CELLS or CO_COLS operation as it lies there: its looks are found, but
  * nothing is looked up in a workbook. */

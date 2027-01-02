@@ -21,4 +21,4 @@ Decided: to go on with it today                                                #
                                                                                #
                                                                                #
                                                                                v
- PF2 Help  Pg   1 Par   3 Ln  1 Col 27       Body                 INS Shared
+ PF2 Help  Pg   1 Par   3 Ln  1 Col 27       Body          D      INS Shared

@@ -325,6 +325,11 @@ int tui_quiet(void)
     return calm || (sharing < 2 && tui_clock() - typed_ms >= QUIET_MS);
 }
 
+u32 tui_still(void)
+{
+    return tui_clock() - typed_ms;
+}
+
 #ifndef GUS_DOS
 int tui_paused(u16 ms)
 {

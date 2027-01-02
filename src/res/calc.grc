@@ -258,6 +258,8 @@ string STR_CA_EDIT "EDIT"
 string STR_CA_POINT "POINT"
 string STR_CA_EXT "SELECT"
 string STR_CA_FIELDS "8%-13s\n3 %-27s\n2 %-9s\n6 %-6s\n9 %-9s"
+# Where a colleague is: the sheet, the cell.
+string STR_CA_PEER_AT "%s %s"
 string STR_CA_SUM "  Sum "
 string STR_CA_HINT "~%s~ Help  ~%s~ Edit  ~%s~ Go To"
 string STR_CA_NOTHING ""
@@ -568,6 +570,7 @@ menu MENU_CALC KC_CALC
     item "Free&ze Titles" calc.freeze
     item "Spl&it Window" calc.split
     item "Next Par&t" calc.pane
+    item "P&eople..." view.people
     separator
     popup "Pr&otection"
       item "&Protect Sheet..." calc.protect

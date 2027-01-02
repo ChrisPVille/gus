@@ -1,0 +1,60 @@
+gus-screen 1
+size 80 24
+cursor 23 6
+text
+|  File  Edit  Contact  View  Tools  Window  Help                                |
+|--------------------------------- peers02.grf ----------------------------------|
+|All contacts                                                                   ^|
+| Last name       Company          Phone        | Last name    Babbage          :|
+|+---------------------------------- Contact -----------------------------------+|
+||                                                                              ||
+||  Last name    Babbage                  Street                                ||
+|| BFirst name   Charles                  City                                  ||
+||  Phone        020                      State                                 ||
+||  Company                               Postcode                              ||
+||  Job title                             Country                               ||
+||  Home phone                            Birthday                              ||
+||  Mobile                                Categories                            ||
+||  Fax                                   <  Notes   >                          ||
+||  E-mail                                Anniversary                           ||
+||  Web page                                                                    ||
+||                                                                              ||
+||                           <<  OK  >>    < Cancel >                           ||
+|+------------------------------------------------------------------------------+|
+|                                               |                               :|
+|                                               |                               :|
+|                                               |                               :|
+|                                               |                               v|
+| Tab Next  Enter OK  Esc Cancel  PF2 Help                                       |
+attr
+|aabaaaaabaaaaaaabaaaaaabaaaaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|ccccccccccccccccccccccccccccccccc.............cccccccccccccccccccccccccccccccccc|
+|................................................................................|
+|dddddddddd.......ddddddd..........ddddd........c...............................c|
+|ccccccccccccccccccccccccccccccccccc.ddddddddcccccccccccccccccccccccccccccccccccc|
+|c..............................................................................c|
+|c...............aaaaaaaeeeeeeeeeeeeeeee...............fffffffffffffffffffffff..c|
+|c...............fffffffffffffffffffffff...............fffffffffffffffffffffff..c|
+|c...............fffffffffffffffffffffff...............fffffffffffffffffffffff..c|
+|c...............fffffffffffffffffffffff...............fffffffffffffffffffffff..c|
+|c...............fffffffffffffffffffffff...............fffffffffffffffffffffff..c|
+|c...............fffffffffffffffffffffff...............fffffffffffffffffffffff..c|
+|c...............fffffffffffffffffffffff...............fffffffffffffffffffffff..c|
+|c...............fffffffffffffffffffffff........................................c|
+|c...............fffffffffffffffffffffff...............fffffffffffffffffffffff..c|
+|c...............fffffffffffffffffffffff........................................c|
+|c..............................................................................c|
+|c...........................dddddddddd.........................................c|
+|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
+|...............................................c...............................c|
+|...............................................c...............................c|
+|...............................................c...............................c|
+|...............................................c................................|
+|abbbaaaaaaabbbbbaaaaabbbaaaaaaaaabbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+legend
+a mono=04 color=07
+b mono=05 color=07
+c mono=00 color=07 sg
+d mono=01 color=07
+e mono=03 color=07
+f mono=02 color=07

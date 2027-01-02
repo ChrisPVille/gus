@@ -1,0 +1,61 @@
+gus-screen 1
+size 80 24
+cursor 7 4
+text
+|  File  Edit  Sheet  Format  Data  Tools  Window  Help                          |
+|+--------------------------------- peers04.gc ---------------------------------+|
+||A1       Rent                                                                 ^|
+||          A         B         C         D         E         F         G       #|
+||    1 Cent                                                                    :|
+||    2                                                                         :|
+||    3           A      12                                                     :|
+||    4                                                                         :|
+||    5                             3                                           :|
+||    6                                                                         :|
+||    7                                                                         :|
+||    8                                                                         :|
+||    9                                                                         :|
+||   10                                                                         :|
+||   11                                                                         :|
+||   12                                                                         :|
+||   13                                                                         :|
+||   14                                                                         :|
+||   15                                                                         :|
+||   16                                                                         :|
+||   17                                                                         :|
+||   18                                                                         v|
+|+------------------------------------------------------------------------------+|
+| PF2 Help  A1                                   ABCD One       READY  Shared    |
+attr
+|aabaaaaabaaaaabaaaaaaaaaaabaabaaaaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|ccccccccccccccccccccccccccccccccccaaaaaaaaaaaacccccccccccccccccccccccccccccccccc|
+|c...............................................................................|
+|caaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.|
+|caaaaaadeeeeeeeee..............................................................c|
+|caaaaaa........................................................................c|
+|caaaaaa..........fggggggggggggggggggg..........................................c|
+|caaaaaa..........gggggggggggggggggggg..........................................c|
+|caaaaaa..........gggggggggggggggggggg..........................................c|
+|caaaaaa........................................................................c|
+|caaaaaa........................................................................c|
+|caaaaaa........................................................................c|
+|caaaaaa........................................................................c|
+|caaaaaa........................................................................c|
+|caaaaaa........................................................................c|
+|caaaaaa........................................................................c|
+|caaaaaa........................................................................c|
+|caaaaaa........................................................................c|
+|caaaaaa........................................................................c|
+|caaaaaa........................................................................c|
+|caaaaaa........................................................................c|
+|caaaaaa.........................................................................|
+|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
+|abbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+legend
+a mono=04 color=07
+b mono=05 color=07
+c mono=00 color=07 sg
+d mono=07 color=07
+e mono=06 color=07
+f mono=03 color=07
+g mono=02 color=07

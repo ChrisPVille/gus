@@ -350,5 +350,6 @@ static int co_tidy(Doc *d)
 }
 
 const DocCo rec_co = {
-    co_share, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, co_lost, co_tidy
+    co_share, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, co_lost, co_tidy, NULL,
+    rec_place
 };

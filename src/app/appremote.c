@@ -7,6 +7,7 @@
 #include "app_int.h"
 #include "appremote.h"
 #include "appshare.h"
+#include "apppeers.h"
 #include <string.h>
 
 /* ================= what the user is told =================
@@ -57,6 +58,7 @@ static const DocRemHost host = { app_told, told };
 void app_remote_start(void)
 {
     doc_rem_begin(&host);
+    app_peers_start();
 #ifndef GUS_DOS
     tui_woken = doc_rem_woken;
 #endif
@@ -67,6 +69,7 @@ void app_remote_end(void)
 #ifndef GUS_DOS
     tui_woken = NULL;
 #endif
+    app_peers_end();
     doc_rem_end();
 }
 

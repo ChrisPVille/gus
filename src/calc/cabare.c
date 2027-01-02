@@ -585,5 +585,6 @@ static int co_lost(void *model, int what, const u8 *key, u16 klen,
 }
 
 const DocCo ca_co = {
-    co_share, NULL, NULL, NULL, NULL, NULL, NULL, co_cut, co_clash, co_lost
+    co_share, NULL, NULL, NULL, NULL, NULL, NULL, co_cut, co_clash, co_lost, NULL, NULL,
+    ca_place
 };

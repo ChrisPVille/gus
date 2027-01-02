@@ -2,6 +2,7 @@
 #include "ed_int.h"
 #include "guscore.h"
 #include "gusres.h"
+#include "docpres.h"
 #include <string.h>
 
 #ifdef __GNUC__             /* as in src/text/txbuild.c */
@@ -348,4 +349,6 @@ void ed_paint(EdView *v)
         l.y = v->y + y;
         paint_row(&l, &v->row[y]);
     }
+    if (doc_pres_any)
+        ed_peers_paint(&l);
 }

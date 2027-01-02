@@ -313,6 +313,8 @@ menu MENU_PLAN KC_PLAN
     separator
     item "&Sort..." plan.sort
     item "&Group..." plan.group
+    separator
+    item "&People..." view.people
   end
   popup "Char&t"
     item "Go to &Today" plan.today

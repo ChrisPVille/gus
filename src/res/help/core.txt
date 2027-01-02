@@ -219,6 +219,24 @@ GUS keeps a copy on your machine, and you work on that. From then on it is in th
 
 If the link goes, go on working: GUS tries again by itself, and sends what you did. File, Work Offline ends the link until you choose it again.
 
+@topic doc.people People in a Shared Document
+@for view.people
+Everyone in a shared document has a letter there: the first one of his name, or another if somebody has that. The last line shows the letters of the others, four at most, or three and how many more there are.
+
+Where they are:
+
+  Write      the character at a colleague's cursor is underlined
+             and bold, and his letter is in the left border of the
+             window, which one that fills the screen does not
+             have; what he has selected is underlined
+  Calc       his letter is in the cell, which is underlined
+  Cards,     his letter is at the left of the list, and in front of the
+  Cal, Plan  field that he is in
+
+A bold letter in the border or beside a list: there are several, and this is the first.
+
+People in the View menu (Calc: the Sheet menu) lists them with their names, whether they may change the document, and where they are. Somebody who has not touched a key for five minutes is away. Enter goes to where the chosen one is.
+
 @topic marks Marks in the Text
 @for view.marks
 Show Marks in the View menu of Write, Show and Notes shows what one does not see otherwise, above all on a screen without colour: the end of each paragraph, tabs, and the formatting of the characters. Its key is Alt+*, Esc * on a VT100; the same command hides the marks.

@@ -14,6 +14,7 @@
 #include "gustui.h"
 #include "gusres.h"
 #include "gusedit.h"
+#include "apppeers.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -53,7 +54,11 @@ static void paint(TuiWin *w)
 
 static int event(TuiWin *w, const TuiEvent *ev)
 {
+    u8 due;
+
     (void)w;
+    if (ev->type == TUI_EV_PEERS)
+        return ed_peers(view, ev->key, &due);
     return ed_event(view, ev);
 }
 
@@ -128,6 +133,139 @@ static void parts(TxStore *t, u32 pos)
     (void)tx_delete(t, pos, 100);
 }
 
+/* ---- a document that others have open, too (docs/phase3/server.md, 5.5) ---- */
+
+static DocPres *pres;
+static int to_nobody(void *ctx, Doc *d, const DocMsg *m) { return GE_OK; }
+static void told(void *ctx, Doc *d, const DocTold *t) { }
+static const DocHost link_host = { to_nobody, told };
+
+static void who(int slot)
+{
+    LkMsg m;
+
+    memset(&m, 0, sizeof m);
+    m.u.who.here = 1;
+    m.u.who.slot = (u8)slot;
+    m.u.who.mark = (u8)('A' + slot);
+    m.u.who.name.p = (const u8 *)"bertram";
+    m.u.who.name.n = 7;
+    (void)doc_pres_who(&pres, doc, 1, &m);
+}
+
+/* PRESENCE, as docrem.c has it from the link. */
+static void he_is_at(int slot, u32 pos, u32 selected)
+{
+    u8 buf[10];
+    LkMsg m;
+    u16 n = 0;
+
+    memset(&m, 0, sizeof m);
+    (void)lk_num_put(pos, buf, sizeof buf, &n);
+    (void)lk_num_put(selected, buf, sizeof buf, &n);
+    m.u.presence.slot = (u8)slot;
+    m.u.presence.count = 2;
+    m.u.presence.at.p = buf;
+    m.u.presence.at.n = n;
+    doc_pres_came(pres, doc, &m);
+}
+
+static u32 later;                       /* the clock of doc_pres_idle() */
+
+static void rest(void)
+{
+    LkMsg m;
+    u8 buf[DOC_PRES_BUF];
+    u16 due = 0;
+
+    (void)doc_pres_idle(pres, doc, later += 1000, &due, &m, buf);
+    tui_update();
+}
+
+/* Without a key for so long that colleagues are painted. */
+static void pause(void)
+{
+    int i;
+
+    for (i = 0; i < 6; i++) {
+        os_sleep(60);
+        tui_step(0);
+    }
+    rest();
+}
+
+static u32 his;
+
+static void he_moves(void)
+{
+    he_is_at(2, his += 3, 0);
+    rest();
+}
+
+static void he_selects(void)
+{
+    his += 3;
+    he_is_at(2, his, 40);
+    rest();
+}
+
+static void nothing_moves(void)
+{
+    rest();
+}
+
+/* In a paragraph that nobody has touched: all are of one length. */
+static void keys(TxStore *t, u32 mid)
+{
+    const u32 end = tx_para_end(t, mid);
+
+    measure("type at the end of a line", type, 0, 30, end);
+    measure("type within the last line", type, 0, 20, end - 15);
+    measure("cursor right", press, SK_RIGHT, 60, mid);
+}
+
+static void shared(TxStore *t, u32 mid)
+{
+    u32 end;
+    int i;
+
+    mid = tx_para_end(t, mid) + 1;
+    printf("another paragraph, not attached\n");
+    keys(t, mid);
+    if (doc_link_open(doc, &link_host, NULL, 0, 0) != GE_OK)
+        return;
+    mid = tx_para_end(t, mid) + 1;
+    printf("attached\n");
+    keys(t, mid);
+    app_peers_start();
+    later = os_ticks();
+    for (i = 2; i < 5; i++) {
+        who(i);
+        he_is_at(i, 10, 0);
+    }
+    pause();
+    mid = tx_para_end(t, mid) + 1;
+    printf("attached, with three colleagues elsewhere\n");
+    keys(t, mid);
+    mid = tx_para_end(t, mid) + 1;
+    end = tx_para_end(t, mid);
+    ed_goto(view, mid);
+    tui_update();
+    his = mid + 20;
+    he_is_at(2, his, 0);
+    he_is_at(3, end - 25, 30);
+    pause();
+    printf("attached, two of the three in this paragraph\n");
+    keys(t, mid);
+    pause();
+    measure("a colleague's cursor comes", he_moves, 0, 20, mid);
+    measure("the same, with 40 characters", he_selects, 0, 20, mid);
+    measure("none has moved", nothing_moves, 0, 20, mid);
+    doc_pres_end(&pres, doc);
+    app_peers_end();
+    doc_link_close(doc);
+}
+
 /* Paragraphs of about 240 characters. */
 static int fill(TxStore *t, u32 size)
 {
@@ -185,6 +323,7 @@ static int run(u32 size)
     measure("Backspace", press, SK_BKSP, 30, tx_para_end(t, mid));
     measure("Enter", press, SK_ENTER, 10, tx_para_end(t, mid));
     measure("undo", press, SK_CTRL | 'Z', 10, tx_para_end(t, mid));
+    shared(t, mid);
     parts(t, mid);
     tui_win_close(w);
     ed_free(view);

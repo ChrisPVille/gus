@@ -9,7 +9,7 @@
 
 #define CELLS 500               /* as many are added up */
 #define CELL 24                 /* characters for the cells */
-#define ROOM 27                 /* characters for size and sum */
+#define ROOM CA_ROOM
 
 /* "  Sum 1,284.50", "" if there are no numbers, or too many cells. */
 static void sum_text(CaWin *w, const FmRange *r, char *buf, u16 size)
@@ -113,6 +113,8 @@ void ca_stat_show(CaWin *w, int sum)
         mode = STR_CA_EXT;
     else if (doc_read_only(d->doc))
         mode = STR_CA_NOTHING;
+    if (w->peers)
+        ca_peers_stat(w, what);
     gus_fmt(buf, sizeof buf, tui_str(STR_CA_FIELDS), cell, what, name,
             tui_str((u16)mode), w->state);
     tui_status_info(buf);

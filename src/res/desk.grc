@@ -311,6 +311,20 @@ string STR_REM_ALONE "!%s IS A COPY OF YOUR OWN now: %s"
 string STR_REM_ASIDE "!YOUR COPY IS NOW %s. %s comes anew from the server"
 string STR_REM_RENEWED "%s has come anew from the server"
 string STR_REM_OFFLINE "You work offline. File, Work Offline connects again"
+# ---- View, People ----
+string STR_PP_CHANGE "may change"
+string STR_PP_SUGGEST "may suggest"
+string STR_PP_READ "may read"
+string STR_PP_AWAY ", away"
+string STR_PP_NOBODY "Nobody else is in this document"
+string STR_PP_NOWHERE "!It is not known where he is"
+string STR_PP_CANNOT "Cannot show who is here"
+dialog DLG_PEOPLE "In This Document" 62 13
+  label  -             3  1 40 "&Who, and where he is:"
+  list   ID_PP_LIST    2  2 56 6
+  button IDOK         18  9 11 "Go To" default
+  button IDCANCEL     33  9 11 "Close"
+end
 string STR_UNSAVED_TITLE "Unsaved Documents"
 string STR_UNSAVED_ROW "%-10s %s %s  %6lu change%{|s}"
 string STR_UNSAVED_ASK "Discard this document for good?\n\n%s"

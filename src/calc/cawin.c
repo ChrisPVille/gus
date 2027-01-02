@@ -766,6 +766,8 @@ static void paint(TuiWin *win)
         else
             tw_fill(win, 0, y, tui_win_width(win), 1, ' ',
                     tui_attr(TR_TEXT));
+    if (w->peers)
+        ca_peers_paint(w);
 }
 
 /* The terminal's cursor stands in the cell. */
@@ -1618,6 +1620,8 @@ static int event(TuiWin *win, const TuiEvent *ev)
     CaWin *w = tui_win_data(win);
     u16 key = ev->key;
 
+    if (ev->type == TUI_EV_PEERS)
+        return ca_peers(w, key);
     switch (ev->type) {
     case TUI_EV_RESIZE:
         if (w->fhelp != NULL)

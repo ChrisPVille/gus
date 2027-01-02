@@ -293,6 +293,8 @@ int wr_win_event(TuiWin *win, const TuiEvent *ev)
 {
     WrWin *w = (WrWin *)tui_win_data(win);
 
+    if (ev->type == TUI_EV_PEERS)
+        return ed_peers(w->v, ev->key, &w->due);
     switch (ev->type) {
     case TUI_EV_RESIZE:
         if (wr_win_place(w) != GE_OK)

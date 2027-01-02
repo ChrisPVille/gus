@@ -857,5 +857,5 @@ static int co_look(const u8 *op, u16 n)
 
 const DocCo tx_co = {
     co_share, tx_op_styles, co_word, co_word_id, co_kind, tx_op_cmt_flags,
-    co_whole, NULL, co_clash, co_lost, NULL, co_look
+    co_whole, NULL, co_clash, co_lost, NULL, co_look, tx_place
 };

@@ -157,6 +157,20 @@ typedef struct DocNote {
 #define DOC_LOST_SET 4      /* his setting `where` counts */
 #define DOC_LOST_COMMENT 5  /* his text of a comment counts */
 
+/* Where somebody is in a document: the numbers of a PRESENCE (docpres.h,
+ * docs/phase3/server.md 5.5). A text: the cursor, characters selected; a workbook:
+ * sheet, row and column of the first cell selected, rows, columns; a record set: id of
+ * the record, 1 + the field, or 0. */
+#define DOC_PLACE 5
+typedef struct DocPlace {
+    struct DocPlace *next;
+    u8 n;                   /* numbers that count; 0: it is not known */
+    u8 back;                /* a text: the cursor is at the start of what is
+                             * selected */
+    u8 his;                 /* the change is his own: he is where it ends */
+    u32 at[DOC_PLACE];
+} DocPlace;
+
 /* What else co-editing asks of a type. Operations here are bare. Each function
  * may be NULL if there is nothing to do for the type. */
 struct Doc;
@@ -195,6 +209,8 @@ typedef struct DocCo {
      * called only where they have something to do: DOC_LOOK_*, or GE_FORMAT, also
      * for one that is not bare. NULL: nothing is known. */
     int (*look)(const u8 *op, u16 n);
+    /* An operation in either form is applied: moves all places of a list with it. */
+    void (*place)(const u8 *op, u16 n, DocPlace *first);
 } DocCo;
 #define DOC_LOOK_WORDS 1    /* words() */
 #define DOC_LOOK_MODEL 2    /* whole() and clash() */

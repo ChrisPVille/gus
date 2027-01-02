@@ -145,6 +145,8 @@ typedef struct CaWin {
     u16 fh_shut;                /* 1 + the word whose list Esc has closed */
     struct CaFHelp *fhelp;      /* its window (cafhelp.c), or NULL */
     u8 told;                    /* linear mode: 1 + the sheet it was told */
+    u8 peers;                   /* there are colleagues: see capeer.c */
+    FmRange looked;             /* selected when it last looked at them */
 } CaWin;
 
 #define CP_UP 1                 /* the upper part, or the divider below it */
@@ -187,6 +189,15 @@ int ca_pane_next(CaWin *w);
 void ca_marks(CaWin *w);
 /* Commands that move the cursor. */
 int ca_move_command(CaWin *w, u16 cmd);
+
+/* ================= colleagues (capeer.c) ================= */
+
+/* Over what was painted. */
+void ca_peers_paint(CaWin *w);
+/* Puts their letters at the end of the last line's field for size and sum. */
+#define CA_ROOM 27              /* characters in it */
+void ca_peers_stat(const CaWin *w, char *text);
+int ca_peers(CaWin *w, int what);                   /* TUI_EV_PEERS */
 
 /* ================= the entry line (caline.c) ================= */
 

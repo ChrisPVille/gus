@@ -226,6 +226,8 @@ $(KITTESTS:%=$(B)/dos/tests/%.exe): $(B)/dos/tests/%.exe: tests/unit/%.c $(KITD)
 	@$(WENV) wlink option quiet system dos option stack=$(WSTACK) \
 		option map=$(B)/dos/tests/$*.map name $@ \
 		file $(B)/dos/obj/tests/$*.obj $(addprefix file ,$(KITD)) library $(B)/dos/gus.lib
+# With its strings in the code it is over 64 KB.
+$(B)/dos/tests/t_docrem.exe: WCFLAGS := $(filter-out -zc,$(WCFLAGS))
 $(B)/dos/tests/%.exe: tests/unit/%.c $(B)/dos/gus.lib
 	@mkdir -p $(dir $@) $(B)/dos/obj/tests
 	@$(WENV) $(WCC) $(filter-out -we,$(WCFLAGS)) -wcd=201 $(call WOUT,$(B)/dos/obj/tests/$*) $<

@@ -435,6 +435,15 @@ void rec_view_keep(RecView *v);
 /* 1 if a change has spoilt the sort that is going on. */
 int rec_view_again(const RecView *v);
 
+/* ================= colleagues (recpeer.c, recform.c) ================= */
+void rec_peers_paint(const RecList *l, int y0, int y1);
+/* The document of the form that is open, if that is shared, else NULL. Ask it before the
+ * two calls: they lie in another section. */
+extern const Doc *rec_form_doc;
+/* The form shows the marks anew; where the user is in it. */
+void rec_form_peers(void);
+void rec_form_place(DocPlace *own);
+
 /* ================= operations (recop.c) =================
  * All numbers are varints. A text is its length and its bytes.
  *

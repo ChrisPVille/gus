@@ -9,6 +9,7 @@
 #include "guscore.h"
 #include "gusio.h"
 #include "lkclient.h"
+#include "docpres.h"
 #include <string.h>
 
 #define SENDING_MS 2000         /* so long "Sending" is not worth a word */
@@ -76,6 +77,8 @@ typedef struct Rem {
     u32 seq;                    /* the server's, for a new copy */
     u32 retry_at;               /* SHUT for now only, if */
     u8 retry;                   /* is set */
+    u8 slot;                    /* of this replica */
+    DocPres *pres;              /* colleagues, or NULL */
 } Rem;
 
 /* What is being fetched. */
@@ -180,10 +183,11 @@ static int doc_came(Rem *r, const LkMsg *m)
 
     if (r->state != R_LIVE || r->d == NULL || doc_link(r->d) == NULL)
         return GE_OK;
-    /* The names of the others come with WHO, step L13. */
-    rc = lk_doc_get(&d, m, "");
+    rc = lk_doc_get(&d, m, doc_pres_name(r->pres, m->u.doc.slot));
     if (rc != GE_OK)
         return rc;
+    if (r->pres != NULL)
+        r->pres->from = m->kind == LK_REMOTE ? m->u.doc.slot : r->slot;
     rc = doc_link_msg(r->d, &d);
     lk_doc_free(&d);
     return rc;
@@ -207,6 +211,7 @@ static int came(Server *s, const LkRaw *raw)
 
             memset(&back, 0, sizeof back);
             (void)say(r, &back, LK_CLOSE);
+            doc_pres_end(&r->pres, r->d);
             r->channel = 0;
             r->state = R_SHUT;
             rc = LK_RC(m.u.end.code);
@@ -238,6 +243,12 @@ static int came(Server *s, const LkRaw *raw)
         return piece(r, &m);
     case LK_ROLE:
         r->f.role = m.u.role;
+        break;
+    case LK_WHO:
+        return doc_pres_who(&r->pres, r->d, r->slot, &m);
+    case LK_PRESENCE:
+        if (r->state == R_LIVE && r->d != NULL)
+            doc_pres_came(r->pres, r->d, &m);
         break;
     }
     return GE_OK;
@@ -314,6 +325,18 @@ static void joining(Rem *r, u32 now, u16 *due)
     s->sent = s->came = 0;
 }
 
+/* Colleagues' cursors are painted, and his own goes to them: only what nothing else
+ * waits for (docpres.h). */
+static void presence(Rem *r, u32 now, u16 *due)
+{
+    u8 buf[DOC_PRES_BUF];
+    LkMsg m;
+
+    if (r->s->c != NULL && r->s->c->queued == 0 &&
+        doc_pres_idle(r->pres, r->d, now, due, &m, buf))
+        (void)say(r, &m, LK_PRESENCE);
+}
+
 /* Looks at one open document after its messages. 1: its word has changed. */
 static int look(Rem *r, u32 now, u16 *due)
 {
@@ -328,6 +351,8 @@ static int look(Rem *r, u32 now, u16 *due)
             joining(r, now, due);
             if (l->state == DOC_S_SYNCED && l->buf.n > 0)
                 sooner(due, l->sent_at + DOC_SEND_MS - now);
+            if (r->pres != NULL)
+                presence(r, now, due);
         }
     }
     w = word(r, now);
@@ -800,6 +825,7 @@ static void channel_close(Rem *r)
 {
     if (r->channel != 0 && r->state != R_ASKED && r->s->c != NULL)
         (void)close_at(r->s, r->channel);
+    doc_pres_end(&r->pres, r->d);
     r->channel = 0;
     r->state = R_NONE;
 }
@@ -863,6 +889,7 @@ static void link_over(Server *s)
     for (r = rems; r != NULL; r = r->next) {
         if (r->s != s)
             continue;
+        doc_pres_end(&r->pres, r->d);
         r->channel = 0;
         r->to = r->retry = 0;
         if (r->state != R_SHUT || r->d == NULL)
@@ -1010,6 +1037,7 @@ static void go_live(Rem *r, u32 rev, u32 seq)
     if (r->to == 0)
         r->to = r->from = 1;            /* 0 says: nothing is coming */
     r->state = R_LIVE;
+    doc_pres_join(r->pres, r->d);
     doc_link_up(r->d);
 }
 
@@ -1039,6 +1067,7 @@ static int opened(Rem *r, const LkOpened *o)
     if (o->then == LK_THEN_PUT || (g != NULL) != (r->d == NULL))
         return GE_FORMAT;
     r->f.role = o->role;
+    r->slot = o->slot;
     if (r->d != NULL) {
         if (o->then != LK_THEN_CATCHUP || o->rev < doc_link(r->d)->srv_rev) {
             r->state = R_READY;
@@ -1333,6 +1362,7 @@ static void rem_free(Rem *r)
     *at = r->next;
     if (get != NULL && get->r == r)
         get->r = NULL;
+    doc_pres_end(&r->pres, r->d);
     mem_pfree(r);
 }
 
@@ -1493,6 +1523,7 @@ static Rem *aside_note(Doc *d)
     w = (Rem *)mem_palloc(sizeof *w);
     if (w != NULL) {
         *w = *r;
+        w->pres = NULL;
         aside = w;
     }
     return r;

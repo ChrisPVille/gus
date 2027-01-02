@@ -79,7 +79,7 @@ static void put_cursor(const ClWin *w)
     int x, y, cw, ch, off = (int)(w->day - w->g.first);
 
     if (listed(w)) {
-        tui_win_cursor(w->win, 0, CL_HEAD + (int)w->cur - (int)w->top, shape);
+        tui_win_cursor(w->win, cl_lead(w), CL_HEAD + (int)w->cur - (int)w->top, shape);
         return;
     }
     if (off < 0 || off >= (int)w->g.days)
@@ -832,6 +832,8 @@ static int event(TuiWin *win, const TuiEvent *ev)
     case TUI_EV_LINE:
         cl_ln(w, ev->key);
         return 0;
+    case TUI_EV_PEERS:
+        return cl_peers(w, ev->key);
     default:
         return 0;
     }
@@ -858,7 +860,7 @@ static char cl_sign(const ClWin *w)
 /* How many events the day has and whether all is saved. */
 void cl_status(ClWin *w)
 {
-    char buf[60], date[12], what[20];
+    char buf[80], date[12], what[20], people[APP_MARKS];
     int off = (int)(w->day - w->g.first), n = 0;
 
     w->sign = cl_sign(w);
@@ -868,7 +870,8 @@ void cl_status(ClWin *w)
         n = (int)cl_day_count(&w->g, off);
     gus_date_text(date, w->day);
     gus_fmt(what, sizeof what, tui_str(STR_CL_COUNT), n);
-    gus_fmt(buf, sizeof buf, tui_str(STR_CL_FIELDS), date, what,
+    app_marks(w->cal[w->last]->doc, people);
+    gus_fmt(buf, sizeof buf, tui_str(STR_CL_FIELDS), date, what, people,
             app_state(w->cal[w->last]->doc, w->sign));
     tui_status_info(buf);
 }
