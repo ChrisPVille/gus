@@ -17,6 +17,7 @@ Phase 3 follows Phase 2A (released as 0.2.0-alpha2). The owner approved this pla
 - For each cross-program feature in the Lite edition (links between documents, charts in Write, mail merge, search across modules, packets), what it costs resident and what dropping it would free.
 - Outcome: a new DOS budget stated as "fits on 640 K with this named set of utilities loaded", replacing the 208,896-byte resident limit, and a list of proposed cuts for the owner to mark.
 - No cut is made before the owner marks it.
+- Done: [dosmem.md](phase3/dosmem.md), with the new budget and candidates 1, 5 and 8 carried out.
 
 ## Step 1: transform (SY-9), host only
 - Design first: one transform for text, grid and record sets, on the operations the editors already emit; written as `docs/phase3/transform.md`.

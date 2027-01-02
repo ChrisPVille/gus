@@ -6,6 +6,9 @@
 #include "guscore.h"
 #include "gtest.h"
 #include "scr_tt.h"
+#ifdef GUS_DOS
+#include "t_hog.h"
+#endif
 
 #define DEF SCR_ATTR(0x07, 0)
 #define BAR SCR_ATTR(SC_PAIR(SC_BLACK, SC_CYAN), SCR_REVERSE)
@@ -593,6 +596,23 @@ static void test_read(void)
     scr_tty_redirect(NULL, NULL, NULL);
 }
 
+#ifdef GUS_DOS
+/* There its buffers come from the heap while it is open. */
+static void test_no_memory(void)
+{
+    ScrCaps caps;
+
+    scr_tty_caps("vt100", &caps);
+    scr_tty_redirect(NULL, feed, &caps);
+    hog(600);
+    CHECK_EQ(scr_drv_tty.open(&caps), GE_NOMEM);
+    unhog();
+    CHECK_EQ(scr_init(&scr_drv_tty), GE_OK);
+    scr_shutdown();
+    scr_tty_redirect(NULL, NULL, NULL);
+}
+#endif
+
 int main(int argc, char **argv)
 {
     os_init(argc, argv);
@@ -604,6 +624,9 @@ int main(int argc, char **argv)
     GT_RUN(test_bold_blank);
     GT_RUN(test_budgets);
     GT_RUN(test_read);
+#ifdef GUS_DOS
+    GT_RUN(test_no_memory);
+#endif
     CHECK_EQ(mem_used(), 0);
     mem_shutdown();
     os_shutdown();

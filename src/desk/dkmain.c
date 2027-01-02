@@ -154,13 +154,18 @@ int dk_run(const char *cmd)
     return GE_OK;
 }
 
+#define RUN_MAX 128             /* bytes of a command line typed */
+
 static int run_command(const char *cmd)
 {
-    static char last[128];
+    char *last;
 
     if (cmd == NULL) {
+        last = (char *)app_kept(KEPT_RUN, RUN_MAX, tui_str(STR_RUN_TITLE));
+        if (last == NULL)
+            return GE_NOMEM;
         if (tui_prompt(tui_str(STR_RUN_TITLE), tui_str(STR_RUN_LABEL), last,
-                       sizeof last) != IDOK || last[0] == 0)
+                       RUN_MAX) != IDOK || last[0] == 0)
             return GE_CANCEL;
         cmd = last;
     }

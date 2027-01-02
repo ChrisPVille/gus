@@ -4,6 +4,7 @@
 #include "gtest.h"
 #include "tui_tt.h"
 #include "scr_golden.h"
+#include "t_hog.h"
 
 static u32 before;                          /* checksum without a menu */
 
@@ -168,6 +169,34 @@ static void see_typed(void)
 {
     CHECK(tui_modal() == NULL);
     CHECK(panes[1].chars == 1 && panes[1].last == 'e');
+}
+
+/* Without memory for the keys of the items each is looked up when it is needed. */
+static void test_no_memory(void)
+{
+    static const Step walk[] = {
+        { SK_F10, 0, 0 }, { 0, 0, see_file }, { SK_DOWN, 0, 0 },
+        { 0, 0, see_quit_item }, { SK_ESC, 0, 0 }, { 0, 0, see_closed }
+    };
+    void *gap[6], *between[6];
+    int i;
+
+    CHECK(tk_open_mem(80, 25));
+    open_two();
+    RUN(walk);
+    for (i = 0; i < 6; i++) {           /* room for the window, but not for the keys */
+        gap[i] = mem_palloc(700);
+        between[i] = mem_palloc(700);
+    }
+    hog(8);
+    for (i = 0; i < 6; i++)
+        mem_pfree(gap[i]);
+    CHECK(mem_largest() < 800);
+    RUN(walk);
+    unhog();
+    for (i = 0; i < 6; i++)
+        mem_pfree(between[i]);
+    tk_close();
 }
 
 static void test_vt_keys(void)
@@ -587,6 +616,7 @@ int main(int argc, char **argv)
 {
     tk_main(argc, argv);
     GT_RUN(test_keys);
+    GT_RUN(test_no_memory);
     GT_RUN(test_vt_keys);
     GT_RUN(test_bar);
     GT_RUN(test_popup);

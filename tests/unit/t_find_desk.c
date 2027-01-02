@@ -7,6 +7,7 @@
 #include "desk_int.h"
 #include "wr_int.h"
 #include "t_noted.h"
+#include "t_hog.h"
 
 static const GusModule last_module = {
     NULL, NULL, NULL, NULL, NULL, NULL, NULL
@@ -79,6 +80,28 @@ static const char *selected(void)
                     (u16)GUS_MIN(b - a, sizeof buf - 1));
     buf[n] = 0;
     return buf;
+}
+
+/* What a dialog was left with is kept until the end of the session, and a search
+ * that finds no memory says so. */
+static void test_no_memory(void)
+{
+    char *s;
+
+    begin(0);
+    hog(100);
+    CHECK_EQ(desk_search("docs", "fox"), GE_NOMEM);
+    CHECK(app_kept(KEPT_RUN, 128, "Run") == NULL);
+    unhog();
+    s = (char *)app_kept(KEPT_RUN, 128, "Run");
+    CHECK(s != NULL && s[0] == 0 && s[127] == 0);
+    gus_strlcpy(s, "dir", 128);
+    CHECK(app_kept(KEPT_TERM_LOG, 128, "Log") != s);
+    CHECK_STR((char *)app_kept(KEPT_RUN, 128, "Run"), "dir");
+    CHECK_EQ(desk_search("docs", "fox"), GE_OK);
+    settle();
+    CHECK(dt_sees("5 found, 3 files read"));
+    end();
 }
 
 static void test_flow(void)
@@ -275,6 +298,7 @@ int main(int argc, char **argv)
     put_file("docs/two.txt", "A dog.\nNo fox.\n\nBut one fox\n");
     put_file("docs/sub/three.md", "# Head\n\njust a fox\n");
     GT_RUN(test_gold);
+    GT_RUN(test_no_memory);
     GT_RUN(test_flow);
     GT_RUN(test_dialog);
     GT_RUN(test_many);

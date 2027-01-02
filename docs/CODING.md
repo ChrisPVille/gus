@@ -26,14 +26,18 @@ calling anything done.
   integers in thousandths of a point.
 - No byte-order or alignment assumptions; never overlay a struct on a buffer
   (rule 7). Serialise with `gus_put16/32`, `gus_vput` etc. from `guscore.h`.
-- No recursion without a stated bound. GUS.EXE has 10,240 bytes of stack and no check
-  (deepest measured: 3,756): automatic arrays of at most 300 bytes, 1,000 in a function;
-  a mem block instead in a recursive function or on a chain deeper than 6 KB.
+- No recursion without a stated bound. GUS.EXE has 6,144 bytes of stack and no check
+  (deepest measured: 3,792; the unit tests have as much, and a check): automatic arrays of at
+  most 300 bytes, 1,000 in a function;
+  a mem block instead in a recursive function or on a chain deeper than 4 KB.
 - No static constructors, no work before `main`; a module allocates on first
   use (rule 14). Large constant tables are `static const` (they go to the
   code segment on DOS).
-- Global mutable static data should be small. On DOS all statics smaller than
-  64 bytes plus the stack share one 64 KB segment.
+- Global mutable static data should be small: on DOS it is always in memory, also that of an
+  overlaid module. A buffer that only a dialog or a file needs comes from gusmem while it is used
+  (`app_kept()` for what a dialog remembers), with the usual message if there is none. What a key, a
+  repaint or the idle time needs stays static, and so does what saving needs.
+  All statics smaller than 64 bytes plus the stack share one 64 KB segment there.
 - String literals: keep diagnostics short. User-visible text of the TUI
   lives in resource files, not in literals.
 

@@ -446,3 +446,15 @@ The specification says that a client with a batch in flight "composes further ed
 - Detached work on a grid or a record set is taken back, the work of the others is applied, and the own operations are applied again.
 
 The reasons are in [transform.md](../phase3/transform.md), section 3.1.
+
+## The memory budget on DOS (owner, 2027-01-01)
+
+This replaces the limit of 208,896 resident bytes:
+
+> GUS-Lite fits on 640 K with MS-DOS 5 or 6 loaded low, COMMAND.COM, a mouse driver, KEYB, a small disk cache and a packet driver loaded (106 KB together), leaving 160 KB for documents in Write with one document open.
+
+- **The check.** `make room-dos`, a part of `make smoke-dos`, opens an empty document in Write under emu2 and reads the free memory in About GUS. emu2 takes 2 KB for its DOS, so 104 KB more would be taken on the PC of the sentence: 160 + 104 = 264 KB must be free. The resident size is still printed by `make dos`, for information.
+- **The sizes of the utilities are from memory.** They are to be measured with `MEM /C` on a real PC. If the 106 KB change, the number in `tools/rig/smoke.py` changes with them.
+- **What was done** ([dosmem.md](../phase3/dosmem.md), candidates 1, 5 and 8, accepted by the owner): the near heap of the C runtime is given back at the start (27,216 bytes), static buffers of overlaid modules come from the heap while they are used (8,100), and the stack has 6 KB in place of 10 (4,096; the deepest measured is 3,792). The overlay area grew by 1 KB, so that the sessions stay within their limits of overlay loads.
+- **Result.** 281 KB are free where 243 were, 17 more than needed. On the PC of the sentence 177 KB are left for documents.
+- The network client is not in these numbers.

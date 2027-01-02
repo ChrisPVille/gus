@@ -6,6 +6,7 @@
 #include "contrast.h"
 #include "ca_rule.h"
 #include "t_lockhelp.h"
+#include "t_hog.h"
 
 static void new_book(void)
 {
@@ -607,6 +608,21 @@ static void test_rows(void)
     cw_close();
 }
 
+static void test_find_no_memory(void)
+{
+    cw_open_mem();
+    new_book();
+    cw_type("pear\nfig\n");
+    cw_go("A1");
+    hog(150);
+    CHECK_EQ(cw_cmd(CMD_EDIT_FIND, "fig"), GE_NOMEM);
+    unhog();
+    CHECK_STR(cw_sel(), "A1");
+    CHECK_EQ(cw_cmd(CMD_EDIT_FIND, "fig"), GE_OK);
+    CHECK_STR(cw_sel(), "A2");
+    cw_close();
+}
+
 static void test_sort_find(void)
 {
     static const Step go[] = { { SK_ENTER, 0, 0 } };
@@ -1097,6 +1113,7 @@ int main(int argc, char **argv)
     GT_RUN(test_clipboard);
     GT_RUN(test_sheets);
     GT_RUN(test_rows);
+    GT_RUN(test_find_no_memory);
     GT_RUN(test_sort_find);
     GT_RUN(test_files);
     GT_RUN(test_bytes);
