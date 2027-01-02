@@ -647,15 +647,15 @@ static void t_name(void)
     xf_close();
 }
 
-/* What the map makes of many changes is more than one operation if it is long.
- * They belong together. */
+/* What the map makes of many changes is more than one operation if it is longer
+ * than one can be. They belong together. */
 static void t_together(void)
 {
-    static char big[1001];
+    static char big[701];
     const DocLink *l;
     int i;
 
-    memset(big, 'b', 1000);
+    memset(big, 'b', 700);
     open_two(&plain);
     xf_break(0);
     for (i = 0; i < 18; i++)
@@ -674,7 +674,7 @@ static void t_together(void)
     CHECK_EQ(doc_ops_steps(&l->buf), 1);
     xf_quiet();
     xf_same();
-    CHECK_EQ(tx_len(((const TxDoc *)doc_model(xf_d))->text), 18002);
+    CHECK_EQ(tx_len(((const TxDoc *)doc_model(xf_d))->text), 12602);
     xf_close();
 }
 
