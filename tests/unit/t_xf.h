@@ -725,7 +725,10 @@ static u32 xf_session(u32 seed, int clients, int steps)
 static u32 xf_run(const XfType *type, u32 seed, int clients, int steps)
 {
     u32 sum;
-    int least = steps, k, tries = 0;
+    int least = steps;
+#ifdef GUS_HOST
+    int k, tries = 0;
+#endif
 
     xf = type;
     sum = xf_session(seed, clients, steps);

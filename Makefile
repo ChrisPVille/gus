@@ -8,6 +8,8 @@
 #   make dos         16-bit DOS build (Open Watcom, large model, 8086)
 #   make test-dos    unit tests under the DOS emulator
 #   make check       all of the above
+#   make fuzz        random sessions of several people on one document: FUZZ=30m
+#                    for half an hour, SEED=, TYPES=, LONG=1 for a night
 #   make smoke       runs the real program on a terminal and uses it; also
 #                    smoke-cmmc and smoke-dos, which also runs
 #   make room-dos    the memory budget of GUS-Lite
@@ -239,6 +241,18 @@ dos: $(B)/dos/gus.lib $(DOSBINS) $(GENDOS)/gus.hlp
 test-dos: $(addsuffix .exe,$(addprefix $(B)/dos/tests/,$(DOSTESTS))) $(DOSBINS) $(GENDOS)/gus.hlp
 	@$(WENV) WLINK=$(WLINK) EMU2=$(EMU2) tests/overlay/run.sh $(B)/dos $(WCC) $(GFLAGS)
 	@EMU2=$(EMU2) tools/rig/dosrun.sh $(B)/dos $(DOSTESTS)
+
+# ------------------------------------------------------------------ fuzz
+# Random sessions of several people (docs/phase3/transform.md, 6.5). A number of
+# sessions, or 30m for half an hour, for each type; the first seed is the day.
+.PHONY: fuzz fuzz-run
+FUZZ ?= $(if $(LONG),5000000,200000)
+SEED ?= $(shell date +%y%m%d)
+TYPES ?= write records calc
+fuzz:
+	@$(MAKE) --no-print-directory $(if $(LONG),B=$(B)/long HSAN=) SEED=$(SEED) FUZZ=$(FUZZ) fuzz-run
+fuzz-run: $(B)/host/tests/t_xffuzz
+	@tools/rig/fuzz.sh $(B)/host $(FUZZ) $(SEED) $(TYPES)
 
 # ----------------------------------------------------------------- smoke
 .PHONY: smoke smoke-cmmc smoke-dos room-dos

@@ -366,7 +366,8 @@ static void t_full(void)
     xf_c[0].up = 0;
     for (i = 0; i < 40 && doc_link(doc(0))->state != DOC_S_LOST; i++)
         CHECK_EQ(put(0, 0, big, 0), GE_OK);
-    CHECK(i * 1000L >= DOC_OWN_MAX - 1100L && i * 1000L <= DOC_OWN_MAX + 1100L);
+    CHECK(i * 1000L >= (long)DOC_OWN_MAX - 1100 &&
+          i * 1000L <= (long)DOC_OWN_MAX + 1100);
     CHECK_EQ(xf_c[0].told[DOC_L_FULL], 1);
     /* Nothing of it is lost here. */
     CHECK_EQ(tx_len(model(0)->text), i * 1000L + 1);
