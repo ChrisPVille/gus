@@ -163,9 +163,9 @@ Without it the machine is faster than the real one.
 
 | Command | What | Time |
 |---|---|---:|
-| `make test` | unit tests on this machine, and `test-link` | 32 s with 32 processors, 7 min one after the other |
-| `make test-link` | the workgroup server `gusd` and its clients, `tests/link`: 30 legs, each with a store and a clock of its own; `ARGS="fuzz links"` only those whose names begin so, `-v` what gusd logs, `VT=0` in real time | 4 s |
-| `make test-link-cmmc` | `gusd` and two clients in NetBSD, one session of each type, and what a batch costs the server | 4 min |
+| `make test` | unit tests on this machine, and `test-link` | 100 s with 32 processors, 14 min one after the other |
+| `make test-link` | the workgroup server `gusd` and its clients, `tests/link`: 117 legs, each with a store and a clock of its own, among them stops, crashes, power cuts and a full disk; `ARGS="fuzz links"` only those whose names begin so, `-v` what gusd logs, `VT=0` in real time | 50 s |
+| `make test-link-cmmc` | `gusd` and two clients in NetBSD, one session of each type and one with a crash, what a batch costs the server, and how long it loads a document after 100 and 1,000 batches | 4 min |
 | `make test-dos` | the same under emu2 | 50 s |
 | `make test-cmmc` | the same in NetBSD in the emulator | 90 s |
 | `make test-cmmc-nofpu` | what calculates, without the FPU card | 23 s |
