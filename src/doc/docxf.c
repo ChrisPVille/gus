@@ -83,6 +83,28 @@ int doc_ops_add(DocOps *l, const u8 *op, u16 n, u8 flags)
     return rc;
 }
 
+int doc_ops_bare(DocOps *l, int (*bare)(const u8 *op, u16 n, u8 *out, u16 cap,
+                                        u16 *outlen),
+                 const u8 *op, u16 n, u8 flags)
+{
+    u8 *p;
+    u16 len = 0;
+    int rc = n == 0 || n > DOC_OP_MAX ? GE_RANGE : ops_room(l, n);
+
+    if (rc != GE_OK)
+        return rc;
+    p = (u8 *)mem_lock(l->h) + l->len;
+    rc = bare(op, n, p + DOC_OPS_HEAD, n, &len);
+    if (rc == GE_OK && len > 0) {
+        gus_put16(p, len);
+        p[2] = flags;
+        l->len = (u16)(l->len + DOC_OPS_HEAD + len);
+        l->n++;
+    }
+    mem_unlock(l->h);
+    return rc;
+}
+
 /* The size of the operation at off; the offset of the next one or 0. */
 static u16 ops_size(const DocOps *l, u16 off, u16 *n)
 {
@@ -115,18 +137,52 @@ static int ops_copy(DocOps *to, const DocOps *from, u16 off)
     return GE_OK;
 }
 
-/* Appends a whole list. */
-static int ops_append(DocOps *to, const DocOps *from)
+int doc_ops_append(DocOps *to, const DocOps *from)
 {
-    u16 off, n;
-    int rc = GE_OK;
+    u32 len = (u32)to->len + from->len;
+    int rc;
 
-    for (off = 0; rc == GE_OK && off < from->len; ) {
-        rc = ops_copy(to, from, off);
-        if (rc == GE_OK)
-            off = ops_size(from, off, &n);
+    if (from->len == 0)
+        return GE_OK;
+    if (len > MEM_BLOCK_MAX)
+        return GE_TOOBIG;
+    rc = ops_room(to, (u16)(from->len - DOC_OPS_HEAD));
+    if (rc != GE_OK)
+        return rc;
+    memcpy((u8 *)mem_lock(to->h) + to->len, mem_lock(from->h), from->len);
+    mem_unlock(from->h);
+    mem_unlock(to->h);
+    to->len = (u16)len;
+    to->n = (u16)(to->n + from->n);
+    return GE_OK;
+}
+
+/* When the first operation of an undo step has come to nothing, the one after it
+ * begins the step: else that would be part of the step before. An operation with
+ * these flags has given what `out` has from offset was on; *lost says that
+ * a step still has no first operation. */
+static void keep_first(DocOps *out, u16 was, u8 flags, int *lost)
+{
+    u8 *p;
+
+    if (!(flags & DOC_JOIN))
+        *lost = 1;
+    if (out->len == was)
+        return;
+    if (*lost) {
+        p = (u8 *)mem_lock(out->h) + was;
+        p[2] = (u8)(p[2] & ~DOC_JOIN);
+        mem_unlock(out->h);
     }
-    return rc;
+    *lost = 0;
+}
+
+static u8 ops_flags(const DocOps *l, u16 off)
+{
+    const u8 flags = ((const u8 *)mem_lock(l->h))[off + 2];
+
+    mem_unlock(l->h);
+    return flags;
 }
 
 /* ---- two operations ---- */
@@ -218,8 +274,8 @@ static int xf_through(XfRun *r, int side, const DocOps *list,
                       int depth)
 {
     DocOps next, part;
-    u16 off, end, n;
-    int rc;
+    u16 off, end, n, was;
+    int rc, lost = 0;
 
     if (depth > DOC_XF_DEPTH)
         return DOC_XF_REFUSE;
@@ -228,8 +284,10 @@ static int xf_through(XfRun *r, int side, const DocOps *list,
         end = ops_size(list, off, &n);
         if (end == 0)
             return GE_FORMAT;
+        was = out->len;
         if (one->n == 0) {
             rc = ops_copy(out, list, off);
+            keep_first(out, was, ops_flags(list, off), &lost);
             continue;
         }
         memset(&next, 0, sizeof next);
@@ -237,12 +295,14 @@ static int xf_through(XfRun *r, int side, const DocOps *list,
             memset(&part, 0, sizeof part);
             rc = xf_through(r, !side, one, list, off, &next, &part, depth + 1);
             if (rc == GE_OK)
-                rc = ops_append(out, &part);
+                rc = doc_ops_append(out, &part);
             doc_ops_free(&part);
         } else if (side == DOC_XF_A)
             rc = xf_pair(r, list, off, one, 0, out, &next);
         else
             rc = xf_pair(r, one, 0, list, off, &next, out);
+        if (rc == GE_OK)
+            keep_first(out, was, ops_flags(list, off), &lost);
         doc_ops_free(one);
         *one = next;
     }
@@ -253,8 +313,8 @@ int doc_xf_lists(DocTransform fn, DocOps *a, DocOps *b, const DocXf *with)
 {
     XfRun r;
     DocOps as, next, bs, one;       /* as: what a has become so far */
-    u16 off = 0, end, n;
-    int rc = GE_OK;
+    u16 off = 0, end, n, was;
+    int rc = GE_OK, lost = 0;
 
     if (a->n == 0 || b->n == 0)
         return GE_OK;
@@ -281,8 +341,11 @@ int doc_xf_lists(DocTransform fn, DocOps *a, DocOps *b, const DocXf *with)
         if (as.h != a->h)
             doc_ops_free(&as);
         as = next;
+        was = bs.len;
         if (rc == GE_OK)
-            rc = ops_append(&bs, &one);
+            rc = doc_ops_append(&bs, &one);
+        if (rc == GE_OK)
+            keep_first(&bs, was, ops_flags(b, off), &lost);
         doc_ops_free(&one);
         off = end;
     }

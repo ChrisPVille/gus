@@ -6,6 +6,7 @@
  * are in use: a listener that calls doc_open, doc_apply, doc_undo, doc_redo
  * or a save, on any document, gets GE_BUSY. It must not close a document. */
 #include "doc_int.h"
+#include "doclink.h"
 #include "guscore.h"
 #include <string.h>
 
@@ -144,6 +145,8 @@ void doc_undo_clear(Doc *d)
 {
     d->undo_pos = d->undo_count = 0;
     doc_lose_saved(d);
+    if (d->link != NULL)
+        doc_link_fail(d, DOC_L_BROKEN);
 }
 
 /* Moves the undo index to a copy of the journal. */
@@ -155,6 +158,13 @@ void doc_undo_shift(Doc *d, u32 from, u32 to)
     for (i = 0; i < d->undo_count; i++)
         idx[i] = idx[i] - from + to;
     mem_unlock(d->undo);
+    if (d->link != NULL) {
+        u32 *off = &d->link->clean_off;
+
+        for (i = 0; i < 2; i++, off = &d->link->step_off)
+            if (*off != 0)
+                *off = *off >= from ? *off - from + to : 0;
+    }
 }
 
 int doc_undo_init(Doc *d)
@@ -180,21 +190,27 @@ u32 doc_journal_end(const Doc *d)
     return d->j.size + d->j.len;
 }
 
+int doc_put_name(Doc *d, u32 index, const char *name)
+{
+    u8 b[5 + 1 + 32];
+    u16 n, len;
+
+    len = (u16)GUS_MIN(strlen(name), 31);
+    n = (u16)gus_vput(b, index);
+    b[n++] = (u8)len;
+    memcpy(b + n, name, len);
+    return jr_append(&d->j, JR_AUTHOR, 0, d->rev, d->clock, index, b,
+                     (u16)(n + len));
+}
+
 int doc_put_author(Doc *d, u32 index)
 {
     char name[32];
-    u8 b[5 + 1 + sizeof name];
-    u16 n, len;
     int rc;
 
     if (os_author_name(name, sizeof name) == GE_TOOBIG)
         name[sizeof name - 1] = '\0';
-    len = (u16)strlen(name);
-    n = (u16)gus_vput(b, index);
-    b[n++] = (u8)len;
-    memcpy(b + n, name, len);
-    rc = jr_append(&d->j, JR_AUTHOR, 0, d->rev, d->clock, index, b,
-                   (u16)(n + len));
+    rc = doc_put_name(d, index, name);
     if (rc == GE_OK)
         d->author = index;
     return rc;
@@ -960,6 +976,7 @@ static void doc_free(Doc *d)
     jr_close(&d->j);
     doc_job_free(d);
     doc_shrink_free(d);
+    doc_link_free(d);
     doc_drop_model(d);
     doc_bufs_put();
     mem_free(d->undo);
@@ -1362,12 +1379,14 @@ static int back_ready(const Doc *d, u16 n)
                ? GE_NOMEM : GE_OK;
 }
 
-int doc_apply(Doc *d, const u8 *op, u16 n, int flags)
+int doc_apply_as(Doc *d, const u8 *op, u16 n, int jflags, int origin,
+                 u32 author, DocDone *done)
 {
-    u32 off;
+    u32 me;
     u16 len = 0;
-    int rc, jflags = 0;
+    int rc;
 
+    done->len = 0;
     if (doc_busy)
         return GE_BUSY;
     if (d->read_only)
@@ -1377,23 +1396,46 @@ int doc_apply(Doc *d, const u8 *op, u16 n, int flags)
         rc = doc_need_journal(d);
     if (rc != GE_OK || len == 0)
         return rc;
+    done->off = doc_journal_end(d);
+    if (len > SURE_OP)
+        rc = back_ready(d, len);
+    me = d->author;
+    if (author != 0)
+        d->author = author;
+    if (rc == GE_OK)
+        rc = perform(d, opfull, len, IN_OP, jflags, origin);
+    if (author != 0)
+        d->author = me;
+    if (doc_bufs->op_size != OP_SMALL)
+        doc_op_shrink();
+    if (rc == GE_OK)
+        done->len = len;
+    return rc;
+}
+
+int doc_apply(Doc *d, const u8 *op, u16 n, int flags)
+{
+    DocDone done;
+    int rc, jflags = 0;
+
     if (flags & DOC_NOUNDO)
         jflags = JRF_NOUNDO;
     else if ((flags & DOC_JOIN) && !d->brk)
         jflags = JRF_JOIN;
-    off = doc_journal_end(d);
-    if (len > SURE_OP)
-        rc = back_ready(d, len);
-    if (rc == GE_OK)
-        rc = perform(d, opfull, len, IN_OP, jflags, DOC_FROM_LOCAL);
-    if (doc_bufs->op_size != OP_SMALL)
-        doc_op_shrink();
-    if (rc != GE_OK)
+    if (d->link != NULL && (flags & DOC_DERIVED))
+        jflags |= JRF_DERIVED;
+    rc = doc_apply_as(d, op, n, jflags, DOC_FROM_LOCAL, 0, &done);
+    if (rc != GE_OK || done.len == 0)
         return rc;
-    if (jflags == JRF_NOUNDO || d->j.f < 0) {
+    if (d->link != NULL) {
+        doc_lose_saved(d);
+        if (!(jflags & JRF_NOUNDO))
+            d->brk = 0;
+        doc_link_did(d, done.len, done.off, jflags, DOC_FROM_LOCAL);
+    } else if (jflags == JRF_NOUNDO || d->j.f < 0) {
         doc_lose_saved(d);
     } else if (jflags == 0) {
-        undo_push(d, off);
+        undo_push(d, done.off);
         d->brk = 0;
     }
     return GE_OK;
@@ -1406,11 +1448,15 @@ void doc_undo_break(Doc *d)
 
 int doc_can_undo(const Doc *d)
 {
+    if (d->link != NULL)
+        return d->link->undo.n > 0;
     return d->undo_pos > 0;
 }
 
 int doc_can_redo(const Doc *d)
 {
+    if (d->link != NULL)
+        return d->link->redo.n > 0;
     return d->undo_pos < d->undo_count;
 }
 
@@ -1437,11 +1483,11 @@ static int step_range(Doc *d, u16 i, u32 *from, u32 *to)
 }
 
 /* Walks the step (or rest of a step) that starts at offset from, not beyond
- * to. Counts its operations, keeps the offsets of the last cap of them in
+ * to; with all != 0 everything up to there. Counts its operations, keeps the offsets of the last cap of them in
  * ring (number i at i % cap; *next is where another would go) and finds the
  * end of the last one. */
-static int scan_step(Doc *d, u32 from, u32 to, u32 *ring, u16 cap, u32 *count,
-                     u16 *next, u32 *end)
+static int scan_step(Doc *d, u32 from, u32 to, int all, u32 *ring, u16 cap,
+                     u32 *count, u16 *next, u32 *end)
 {
     JrReader jr;
     JrEntry e;
@@ -1451,9 +1497,9 @@ static int scan_step(Doc *d, u32 from, u32 to, u32 *ring, u16 cap, u32 *count,
     *next = 0;
     *end = from;
     while (rc == GE_OK && (rc = jr_next(&jr, &e)) == GE_OK) {
-        if (e.kind != JR_OP || (e.flags & JRF_NOUNDO))
+        if (e.kind != JR_OP || (!all && (e.flags & JRF_NOUNDO)))
             continue;
-        if (*count > 0 && (e.flags & (JRF_JOIN | JRF_UNDO | JRF_REDO)) !=
+        if (!all && *count > 0 && (e.flags & (JRF_JOIN | JRF_UNDO | JRF_REDO)) !=
                               JRF_JOIN)
             return GE_OK;
         ring[*next] = e.off;
@@ -1483,7 +1529,7 @@ static MemH ring_alloc(u32 count, u16 *cap)
 }
 
 /* Applies the inverse of the operation at offset off, before limit. */
-static int undo_entry(Doc *d, u32 off, u32 limit, int join)
+static int undo_entry(Doc *d, u32 off, u32 limit, int jflags)
 {
     JrEntry e;
     u16 len = 0;
@@ -1496,23 +1542,24 @@ static int undo_entry(Doc *d, u32 off, u32 limit, int join)
         rc = back_ready(d, len);
     if (rc != GE_OK)
         return rc;
-    return perform(d, opfull, len, IN_OP, JRF_UNDO | join, DOC_FROM_UNDO);
+    return perform(d, opfull, len, IN_OP, jflags, DOC_FROM_UNDO);
 }
 
-/* Undoes the operations of one step within [from, to), last first. On an
+/* Undoes the operations of one step within [from, to), last first; or all of
+ * them, which is no undo and not part of it. On an
  * error the operations from offset *stop on are undone, the others not. */
-static int run_back(Doc *d, u32 from, u32 to, u32 *stop)
+static int run_back(Doc *d, u32 from, u32 to, int all, u32 *stop)
 {
     static u32 small[RING];
     MemH block = 0;
-    u32 count, end, off, *ring;
+    u32 count, end, off, *ring, done = 0, sum = 0;
     u16 cap = RING, next, i, k;
-    int rc, join = 0, tried = 0;
+    int rc, jflags = all ? JRF_NOUNDO : JRF_UNDO, tried = 0;
 
     *stop = to;
     for (;;) {
         ring = block ? (u32 *)mem_lock(block) : small;
-        rc = scan_step(d, from, to, ring, cap, &count, &next, &end);
+        rc = scan_step(d, from, to, all, ring, cap, &count, &next, &end);
         if (block)
             mem_unlock(block);
         if (rc != GE_OK || count == 0)
@@ -1523,6 +1570,8 @@ static int run_back(Doc *d, u32 from, u32 to, u32 *stop)
             if (block)
                 continue;
         }
+        if (sum == 0)
+            sum = count;
         k = (u16)GUS_MIN(count, cap);
         for (i = 0; i < k && rc == GE_OK; i++) {
             next = (u16)((next == 0 ? cap : next) - 1);
@@ -1530,10 +1579,13 @@ static int run_back(Doc *d, u32 from, u32 to, u32 *stop)
             off = block ? ((u32 *)mem_lock(block))[next] : small[next];
             if (block)
                 mem_unlock(block);
-            rc = undo_entry(d, off, to, join);
+            rc = undo_entry(d, off, to, jflags);
             if (rc == GE_OK)
                 *stop = to = off;
-            join = JRF_JOIN;
+            if (!all)
+                jflags = JRF_UNDO | JRF_JOIN;
+            else if ((++done & 31) == 0 && sum > SAY_OPS)
+                (void)doc_say(DOC_P_RESYNC, done, sum);
         }
         if (rc != GE_OK || count <= cap)
             break;
@@ -1563,6 +1615,18 @@ static int run_forward(Doc *d, u32 from, u32 to, u32 *stop)
     return GE_OK;
 }
 
+int doc_take_back(Doc *d, u32 from, u32 to)
+{
+    u32 stop;
+    int rc = doc_busy ? GE_BUSY : to > d->j.size ? jr_write(&d->j) : GE_OK;
+
+    if (rc == GE_OK)
+        rc = run_back(d, from, to, 1, &stop);
+    doc_op_shrink();
+    doc_say_end();
+    return rc;
+}
+
 static int undo(Doc *d)
 {
     static u32 ring[1];
@@ -1578,14 +1642,14 @@ static int undo(Doc *d)
     if (rc != GE_OK)
         return rc;
     d->brk = 1;
-    rc = run_back(d, from, to, &stop);
+    rc = run_back(d, from, to, 0, &stop);
     if (rc == GE_OK) {
         d->undo_pos--;
         return GE_OK;
     }
     /* Undone in part: go forward again to the state the index describes. */
     if (stop < to &&
-        (scan_step(d, from, to, ring, 1, &count, &next, &end) != GE_OK ||
+        (scan_step(d, from, to, 0, ring, 1, &count, &next, &end) != GE_OK ||
          run_forward(d, stop, end, &stop) != GE_OK))
         doc_undo_clear(d);
     return rc;
@@ -1606,7 +1670,7 @@ static int redo(Doc *d)
     if (rc != GE_OK)
         return rc;
     d->brk = 1;
-    rc = scan_step(d, from, to, ring, 1, &count, &next, &end);
+    rc = scan_step(d, from, to, 0, ring, 1, &count, &next, &end);
     if (rc != GE_OK)
         return rc;
     rc = run_forward(d, from, end, &stop);
@@ -1614,7 +1678,7 @@ static int redo(Doc *d)
         d->undo_pos++;
         return GE_OK;
     }
-    if (stop > from && run_back(d, from, stop, &end) != GE_OK)
+    if (stop > from && run_back(d, from, stop, 0, &end) != GE_OK)
         doc_undo_clear(d);
     return rc;
 }
@@ -1623,7 +1687,7 @@ static int redo(Doc *d)
  * it cannot be. */
 int doc_undo(Doc *d)
 {
-    int rc = undo(d);
+    int rc = d->link != NULL ? doc_link_step(d, 0) : undo(d);
 
     if (!doc_busy)
         doc_op_shrink();
@@ -1632,8 +1696,27 @@ int doc_undo(Doc *d)
 
 int doc_redo(Doc *d)
 {
-    int rc = redo(d);
+    int rc = d->link != NULL ? doc_link_step(d, 1) : redo(d);
 
+    if (!doc_busy)
+        doc_op_shrink();
+    return rc;
+}
+
+int doc_cancel(Doc *d)
+{
+    int rc;
+
+    if (d->link != NULL) {
+        rc = doc_link_cancel(d);
+    } else {
+        rc = undo(d);
+        if (rc == GE_OK) {              /* as undo_push() clears it */
+            if (d->save_pos != POS_NONE && d->save_pos > d->undo_pos)
+                doc_lose_saved(d);
+            d->undo_count = d->undo_pos;
+        }
+    }
     if (!doc_busy)
         doc_op_shrink();
     return rc;
@@ -1748,6 +1831,8 @@ void doc_tick(Doc *d, u32 now)
     if (d->work && d->ticked && may_work(d))
         (void)doc_slice(d);
     d->ticked = 1;
+    if (d->link != NULL)
+        doc_link_tick(d, now);
     if (doc_bufs->op_size != OP_SMALL)
         doc_op_shrink();
 }

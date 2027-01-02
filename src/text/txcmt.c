@@ -193,8 +193,20 @@ int tx_sug_near(const TxDoc *d, u32 from, u32 to, int *i, u32 *a, u32 *b)
 u16 tx_cmt_new_id(const TxDoc *d)
 {
     const TxCmts *t = TX_IMPL(d)->cmts;
+    TxImpl *const m = TX_IMPL(d);
     u16 id = 1, i;
 
+    if (m->granted) {
+        for (; m->ngrants > 0; m->ngrants--) {
+            if (m->grant[0].n > 0) {
+                m->grant[0].n--;
+                return m->grant[0].at++;
+            }
+            for (i = 1; i < m->ngrants; i++)
+                m->grant[i - 1] = m->grant[i];
+        }
+        return 0;
+    }
     if (t == NULL || t->n == 0)
         return 1;
     if (t->c[t->n - 1].id < 0xFFFF)
@@ -202,6 +214,37 @@ u16 tx_cmt_new_id(const TxDoc *d)
     for (i = 0; i < t->n && t->c[i].id == id; i++)
         id++;
     return id;
+}
+
+void tx_cmt_grant_only(TxDoc *d, int on)
+{
+    TX_IMPL(d)->granted = (u8)(on != 0);
+    TX_IMPL(d)->ngrants = 0;
+}
+
+int tx_cmt_grant(TxDoc *d, u16 first, u16 n)
+{
+    TxImpl *const m = TX_IMPL(d);
+
+    if (first == 0 || n == 0 || (u32)first + n > 0x10000UL)
+        return GE_RANGE;
+    if (m->ngrants == TX_GRANTS)
+        return GE_TOOBIG;
+    m->grant[m->ngrants].at = first;
+    m->grant[m->ngrants++].n = n;
+    m->granted = 1;
+    return GE_OK;
+}
+
+u16 tx_cmt_grant_left(const TxDoc *d)
+{
+    const TxImpl *const m = TX_IMPL(d);
+    u32 n = 0;
+    u8 i;
+
+    for (i = 0; i < m->ngrants; i++)
+        n += m->grant[i].n;
+    return (u16)GUS_MIN(n, 0xFFFF);
 }
 
 /* ---- the encoded comment ---- */
@@ -1146,15 +1189,39 @@ const u8 *tx_cmts_load_same(TxDoc *d, u16 id, u16 parent, u32 time,
     return NULL;
 }
 
+/* A file from elsewhere has ranges that belong to nothing: ends of paragraphs in
+ * these are not suggested. */
+static void clear_marks(const TxDoc *d, const TxCmts *t)
+{
+    const u32 len = tx_len(d->text);
+    const TxCmt *x;
+    u32 pos, at;
+    u16 i, bits;
+
+    for (pos = 0; pos < len; pos = at + 1) {
+        at = tx_para_end(d->text, pos);
+        bits = (u16)(tx_attr(d->text, at) & TXP_SUG);
+        for (i = 0; i < t->n && bits != 0; i++) {
+            x = &t->c[i];
+            if (x->from <= at && at < x->to)
+                bits &= (u16)~((x->flags & TXC_INS ? TXP_SUG_INS : 0) |
+                               (x->flags & TXC_DEL ? TXP_SUG_DEL : 0));
+        }
+        if (bits != 0)
+            (void)tx_set_pattr(d->text, at, 1, bits, 0);
+    }
+}
+
 void tx_cmts_loaded(TxDoc *d)
 {
     TxCmts *t = TX_IMPL(d)->cmts;
     const u32 len = tx_len(d->text);
     TxCmt *x;
-    u16 i;
+    u16 i, had;
 
     if (t == NULL)
         return;
+    had = t->nsug;
     for (i = t->n; i-- > 0; ) {
         x = &t->c[i];
         if (x->to == UNSET && x->from != UNSET && (x->flags & TXC_FMT))
@@ -1168,6 +1235,8 @@ void tx_cmts_loaded(TxDoc *d)
         if (x->body == NULL || ((x->flags & TXC_SUG) && x->from == x->to))
             take_out(t, i);
     }
+    if (t->nsug != had)
+        clear_marks(d, t);
 }
 
 /* Position of an entry of the order, and ends before starts. */

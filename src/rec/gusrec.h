@@ -308,6 +308,7 @@ int rec_type_bare(const u8 *op, u16 n, u8 *out, u16 cap, u16 *outlen);
 #define REC_LOST_PROP 3         /* a header line; its key */
 /* DocType.checksum. It reads all records. 0: the file cannot be read. */
 u32 rec_type_checksum(void *model);
+extern const DocCo rec_co;             /* what else co-editing needs */
 void rec_type_set_rev(void *model, u32 rev);
 u32 rec_type_get_rev(void *model);
 extern const DocNames rec_type_names;
@@ -315,7 +316,8 @@ extern const DocSteps rec_type_steps;
 #define REC_TYPE_REST rec_type_save, rec_type_destroy, rec_type_complete, \
     rec_type_apply, rec_type_invert, rec_type_set_rev, rec_type_get_rev, \
     &rec_type_names, NULL, &rec_type_steps, \
-    rec_type_transform, rec_type_bare, rec_type_checksum, 1
+    rec_type_transform, rec_type_bare, rec_type_checksum, 1, \
+    &rec_co
 
 RecSet *rec_of(Doc *d);
 /* Makes room for a change or a dialog, some 16 KB: what can be made again goes

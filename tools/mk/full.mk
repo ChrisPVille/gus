@@ -13,7 +13,8 @@ FULLONLY := \
 	shchart shtable shnotes \
 	clprint clzdlg cllink clwith cddup cdhist plical plprint plstate \
 	nttmpl ntcheck ntpub applink \
-	mtmigr admain adstat
+	mtmigr admain adstat \
+	docserv
 FULLSRC := $(filter $(addprefix %/,$(addsuffix .c,$(FULLONLY))),$(ALLSRC))
 # Tests that are only about them do not run on DOS. In the others what needs them is
 # within #ifdef GUS_FULL.

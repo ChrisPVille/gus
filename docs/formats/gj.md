@@ -1,4 +1,4 @@
-# Journal (`.gj`), recovery snapshot (`.gs`) and locks (version 3)
+# Journal (`.gj`), recovery snapshot (`.gs`) and locks (versions 3 and 4)
 
 ## Where they are
 
@@ -126,7 +126,7 @@ values are big-endian.
 
 ```
 file   := header entry*
-header := "GUSJ" version(1 byte = 3) type-name-length(1 byte) type-name
+header := "GUSJ" version(1 byte = 3 or 4) type-name-length(1 byte) type-name
           crc16(2 bytes, over all header bytes before it)
           holder(104 bytes)
 entry  := length(2 bytes: bytes that follow, kind through payload)
@@ -154,6 +154,7 @@ at a fixed offset behind it.
 | 5 | RECOVER | file size (4 bytes), checksum (8 bytes): the recovery snapshot holds `rev`; or longer, see below |
 | 6 | WORD | number, name length, name: the OP entries that follow use this number for this name |
 | 7 | POINT | the save point. The document as of here is saved, whatever the file holds. Unix: nothing. DOS: two letters, those of the temporary file and of the old file (0: none) while the file is replaced. Readers ignore a payload they do not know |
+| 8 | SERVER | version 4 only: what the server of a shared document has said, see "Shared documents" |
 
 **A state further back.** A file is written while the user works on, so
 SNAPSHOT and RECOVER can come after operations that the file does not have.
@@ -189,7 +190,41 @@ CRC-32 is ignored: everything is replayed.
 
 Entry flags: bit 0 JOIN (same undo step as the previous OP), bit 1 UNDO
 (the OP is the inverse of an earlier one, applied by undo), bit 2 REDO,
-bit 3 NOUNDO.
+bit 3 NOUNDO. In version 4 also bit 4 DERIVED (the editor or the transform has
+worked the OP out as part of another change) and bit 5 REMOTE (somebody else made
+the OP; `author` is he).
+
+### Shared documents
+
+**Version 4** is the journal of a document that is attached to a server, or that a
+server serves (`docs/phase3/transform.md`). The entries are those of version 3 and
+SERVER, and the flags DERIVED and REMOTE mean something. A journal becomes version 4
+when its document is attached for the first time: the version in the header and the
+header's CRC are written anew in place, in one write of at most 24 bytes, and
+forced to disk. It stays version 4. A document that was never attached keeps
+version 3, which GUS 0.2.0 reads; GUS 0.2.0 does not
+know version 4: it puts such a journal aside, whole, and opens the file as it was
+saved. A journal of version 1 or 2 (on DOS) cannot be attached: save the document under
+another name first.
+
+The payload of SERVER is a number that says what, and then other numbers, all
+varints:
+
+| What | Name | Numbers | Meaning |
+|---|---|---|---|
+| 1 | rev | revision | The OP entries that follow, up to the next SERVER entry or to an OP without REMOTE, are this revision of the server as it was applied here |
+| 2 | ack | batch, revision | The server has taken the batch of this client as this revision |
+| 3 | sent | batch | All own OP entries so far, if not sent before, go to the server as this batch |
+| 4 | clean | revision | The document as of here is exactly this revision of the server: nothing of its own is unacknowledged |
+| 5 | detached | | The line to the server was lost, or the document is not attached any more |
+| 6 | back | revision | The OP entries that follow, up to the next SERVER entry, take back what came after the last clean point, because the server has refused a batch. In the journal of a server: take back a batch that could not be applied whole |
+| 7 | batch | client, batch, revision | In the journal of a server only, behind the OP entries of a revision: it is complete, and was this batch of this client |
+
+Readers skip a SERVER entry whose first number they do not know. Recovery, undo and
+history read the OP entries as always and take no notice of SERVER, so a document
+comes back after a power failure as it was last seen, with the work of everybody.
+Making a journal smaller does not join an own OP with one of somebody else. The
+journal of a document that is being served is not made smaller.
 
 ### Life cycle
 

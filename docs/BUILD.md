@@ -167,6 +167,7 @@ Without it the machine is faster than the real one.
 | `make test-cmmc` | the same in NetBSD in the emulator | 90 s |
 | `make test-cmmc-nofpu` | what calculates, without the FPU card | 23 s |
 | `make check` | all four | the sum |
+| `make fuzz` | random sessions of several people on one document, on the host: 200,000 of each type, or `FUZZ=30m` for half an hour; `SEED=`, `TYPES="write records calc"`, `LONG=1` without the sanitizers | as you ask |
 | `make smoke` | the real program at a terminal, with scripted keys | 15 s |
 | `make smoke-dos` | the same with GUS.EXE, and `room-dos` | 3 s |
 | `make room-dos` | the memory budget of GUS-Lite: at least 264 KB free in emu2 with an empty document in Write. Then Write, Calc, Cards, Notes and a search, all open, with 130 KB taken by others | 1 s |

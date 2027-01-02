@@ -355,7 +355,7 @@ static int move_text(Notes *n, u16 a, u16 b, u16 c)
                                       0xFFFFU, before), &join);
     doc_undo_break(n->doc);
     if (rc != GE_OK && join)
-        doc_undo(n->doc);       /* nothing half done */
+        doc_cancel(n->doc);     /* nothing half done */
     return rc;
 }
 

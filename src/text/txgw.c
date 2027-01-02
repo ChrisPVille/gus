@@ -76,13 +76,14 @@ static int is_raw_key(const char *key)
 
 #define LITERAL 0xFFFFU     /* on the stack: a brace that is only text */
 
-/* Paragraph flags of the file: the mark is not suggested although it is in the
- * range of a suggestion. */
+/* Paragraph flags of the file: with the mark it is not as the ranges say. It is
+ * in that of a suggestion and not suggested, or in none and suggested by nobody in
+ * particular, as is left when two people change a document at a time. */
 #define NOT_INS (TXP_SUG_INS << 2)
 #define NOT_DEL 0x8000U
 /* The attribute of a mark of a line that says `pat`, in ranges of `sugs`. */
 #define MARK_ATTR(pat, sugs) \
-    ((u16)(((pat) & TXP_MASK) | ((sugs) & ~((pat) >> 2) & TXP_SUG)))
+    ((u16)(((pat) & TXP_MASK) | (((sugs) ^ ((pat) >> 2)) & TXP_SUG)))
 
 /* A paragraph line's start and what it means. Looking a tag up takes long
  * compared with everything else a line needs. */
@@ -1383,9 +1384,9 @@ static u16 line_attr(u16 pattr, u32 at)
             break;
         count_open(*e, &nins, &ndel);
     }
-    if (nins > 0 && !(pattr & TXP_SUG_INS))
+    if ((nins > 0) != ((pattr & TXP_SUG_INS) != 0))
         out |= NOT_INS;
-    if (ndel > 0 && !(pattr & TXP_SUG_DEL))
+    if ((ndel > 0) != ((pattr & TXP_SUG_DEL) != 0))
         out |= NOT_DEL;
     return out;
 }
@@ -1683,7 +1684,7 @@ static void put_para(const TxDoc *d, int crlf)
 {
     u16 pattr = tx_walk_pattr(&sv.k);
 
-    if (tx_sug_count(d) > 0)
+    if (tx_sug_count(d) > 0 || (pattr & TXP_SUG))
         pattr = line_attr(pattr, sv.k.mark);
     (void)tx_walk_fill(&sv.k);
     put_prefix(d, pattr);

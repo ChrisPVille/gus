@@ -140,6 +140,57 @@ typedef struct DocXf {
 typedef int (*DocTransform)(const u8 *a, u16 an, u8 aflags,
                             const u8 *b, u16 bn, u8 bflags, DocXf *x);
 
+/* A change that lost against one of a colleague, for the user (section 4). The
+ * texts are cut where they do not fit. */
+typedef struct DocNote {
+    u8 what;                /* DOC_LOST_* */
+    char who[17];           /* the colleague; "" if that is not known */
+    char where[22];         /* B7, Phone, Print range... */
+    char of[20];            /* Ada Lovelace, a sheet; or "" */
+    char was[20];           /* what was lost; or "" */
+} DocNote;
+#define DOC_LOST_VALUE 1    /* `where` has his entry now */
+#define DOC_LOST_PLACE 2    /* he has deleted `where`, or the record `of` */
+#define DOC_LOST_SHEET 3    /* he has deleted the sheet `of` */
+#define DOC_LOST_SET 4      /* his setting `where` counts */
+#define DOC_LOST_COMMENT 5  /* his text of a comment counts */
+
+/* What else co-editing asks of a type. Operations here are bare. Each function
+ * may be NULL if there is nothing to do for the type. */
+struct Doc;
+typedef struct DocCo {
+    /* From now on (on = 1) others change the model, too. New identifiers come
+     * only from grants then, of which there are none yet. Called after every
+     * load. */
+    void (*share)(void *model, int on);
+    /* Names with numbers that count in one replica only. words: calls fn for
+     * each number in an operation and puts what it returns in its place; a
+     * negative number ends it. word_id: that of a name, which is added. */
+    int (*words)(u8 *op, u16 n, int (*fn)(void *ctx, int id), void *ctx);
+    const char *(*word)(void *model, int id);
+    int (*word_id)(void *model, const char *name);
+    /* For DocXf.kind_of: in the model, and in an operation. */
+    int (*kind)(void *model, u16 id);
+    int (*op_kind)(const u8 *op, u16 n, u16 id);
+    /* An operation of an undo is about to be applied, or on the server any: puts
+     * in full what other replicas may not know any more. */
+    int (*whole)(void *model, const u8 *op, u16 n, u8 *out, u16 cap,
+                 u16 *outlen);
+    /* Its full form is too long: one of its two halves. GE_TOOBIG: it has
+     * none. */
+    int (*cut)(const u8 *op, u16 n, int second, u8 *out, u16 cap, u16 *outlen);
+    /* Server: whether it goes together with the model although the transform
+     * had nothing against it. GE_EXISTS, GE_NOTFOUND. */
+    int (*clash)(void *model, const u8 *op, u16 n);
+    /* Describes what DocXf.note told; the model is as it was before the
+     * colleague's batch. 0: nothing that the user would want to know. */
+    int (*lost)(void *model, int what, const u8 *key, u16 klen,
+                const u8 *value, u16 vlen, DocNote *note);
+    /* Server: before a document is attached for the first time, changes in it
+     * what the transform cannot deal with. */
+    int (*tidy)(struct Doc *d);
+} DocCo;
+
 /* ---- document types ---- */
 typedef struct DocType {
     const char *name;       /* "write", "calc", ...: recorded in journals */
@@ -175,6 +226,7 @@ typedef struct DocType {
      * out what may differ between them (section 6.3). */
     u32 (*checksum)(void *model);
     u8 whole_steps;         /* 1: a batch never ends inside an undo step */
+    const DocCo *co;        /* NULL: it cannot be attached to a server */
 } DocType;
 
 /* ---- locks ---- */
@@ -232,6 +284,8 @@ typedef struct Doc Doc;
 #define DOC_P_VERSION 3     /* reading a version: GE_CANCEL */
 #define DOC_P_SHRINK 4      /* making the journal smaller */
 #define DOC_P_OPEN 5        /* reading the file: GE_CANCEL from doc_open */
+#define DOC_P_RESYNC 6      /* taking back what a server refused: it cannot be
+                             * stopped */
 typedef int (*DocProgress)(int what, u16 permille);
 void doc_progress_set(DocProgress fn);      /* NULL: none, as in batch */
 
@@ -309,16 +363,15 @@ u32 doc_revision(const Doc *d);         /* operations applied, ever */
 #define DOC_JOIN 0x01       /* same undo step as the previous operation */
 #define DOC_NOUNDO 0x02     /* not part of undo history (housekeeping) */
 #define DOC_DERIVED 0x04    /* a fix-up that follows from another operation: it
-                             * loses every tie against one that is not. Not in
-                             * the journal yet: there 0x04 means REDO, and bit 4
-                             * (0x10) will be DERIVED */
+                             * loses every tie against one that is not. Journals
+                             * of attached documents have it as 0x10 */
 
 /* Origin of an operation, for listeners. */
 #define DOC_FROM_LOCAL 0
 #define DOC_FROM_UNDO 1
 #define DOC_FROM_REDO 2
 #define DOC_FROM_REPLAY 3   /* journal recovery, before the document shows */
-#define DOC_FROM_REMOTE 4   /* another author (Phase 3) */
+#define DOC_FROM_REMOTE 4   /* another author: doclink.h */
 
 /* Applies a bare (or full) operation: completes it, applies it to the
  * model, appends it to the journal buffer, records it for undo, and tells
@@ -334,6 +387,9 @@ int doc_apply(Doc *d, const u8 *op, u16 n, int flags);
  * index (documented in gj.md). */
 int doc_undo(Doc *d);
 int doc_redo(Doc *d);
+/* Takes back the last step, which the editor that made it finds to be wrong: like
+ * doc_undo(), but the user cannot have it again with redo. */
+int doc_cancel(Doc *d);
 int doc_can_undo(const Doc *d);
 int doc_can_redo(const Doc *d);
 /* Ends the current undo step: the next operation starts a new one even if

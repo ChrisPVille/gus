@@ -259,7 +259,7 @@ int ed_sug_paste_end(EdView *v, const EdPaste *p, const TxDoc *src, u32 from,
         c.parent = c.parent != 0 && c.parent == last ? last_new : 0;
         last = c.id;
         c.id = last_new = tx_cmt_new_id(v->tx);
-        rc = emit(v, op, tx_op_cmt(op, sizeof op, &c));
+        rc = c.id == 0 ? GE_NOIDS : emit(v, op, tx_op_cmt(op, sizeof op, &c));
     }
     return rc;
 }

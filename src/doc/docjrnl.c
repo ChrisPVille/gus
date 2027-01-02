@@ -4,6 +4,7 @@
 #include "guscore.h"
 #include <string.h>
 
+#define JR_SHARED 4         /* of a document that is or was attached to a server */
 #define JR_VERSION 3        /* 1: SNAPSHOT and RECOVER had a CRC-32,
                              * 1 and 2: no holder in the header */
 #define BODY_MIN 5          /* kind, flags and three one-byte varints */
@@ -156,13 +157,22 @@ u16 jr_head_put(u8 *b, const char *type, const DocLockInfo *holder)
     return (u16)(n + JR_HOLDER);
 }
 
+/* Gives a header at b the version of shared documents. */
+static void head_share(u8 *b)
+{
+    const u16 n = (u16)(6 + b[5]);
+
+    b[4] = JR_SHARED;
+    gus_put16(b + n, gus_crc16(0xFFFF, b, n));
+}
+
 int jr_head_get(const u8 *b, u16 n, JrHead *h)
 {
     u16 k;
 
     if (n < 6 || memcmp(b, magic, 4) != 0)
         return GE_FORMAT;
-    if (b[4] < 1 || b[4] > JR_VERSION)
+    if (b[4] < 1 || b[4] > JR_SHARED)
         return GE_VERSION;
     k = b[5];
     if (k >= JR_NAME_MAX || n < k + 8U ||
@@ -190,6 +200,8 @@ int jr_create(Journal *j, const char *path, const char *type, int mode)
     j->unsynced = 0;
     j->fresh = j->wr_timed = j->sy_timed = 0;
     j->len = jr_head_put(j->buf, type, NULL);
+    if (j->shared)
+        head_share(j->buf);
     return GE_OK;
 }
 
@@ -200,8 +212,62 @@ int jr_restart(Journal *j, const char *type, const DocLockInfo *holder)
     jr_forget();
     j->size = 0;
     j->len = jr_head_put(j->buf, type, holder);
+    if (j->shared)
+        head_share(j->buf);
     rc = jr_write(j);
     return rc == GE_OK ? os_truncate(j->f, j->size) : rc;
+}
+
+int jr_share(Journal *j)
+{
+    u8 b[6 + JR_NAME_MAX + 2];
+    JrHead h;
+    i16 n;
+    u16 len;
+    int rc = jr_write(j);
+
+    if (rc != GE_OK)
+        return rc;
+    if (os_seek(j->f, 0, OS_SEEK_SET) != 0)
+        return GE_IO;
+    jr_forget();
+    n = os_read(j->f, doc_iobuf, JR_HEAD_MAX);
+    rc = n < 0 ? n : jr_head_get(doc_iobuf, (u16)n, &h);
+    if (rc != GE_OK)
+        return rc;
+    if (h.holder == 0)
+        return GE_VERSION;
+    j->shared = 1;
+    if (doc_iobuf[4] == JR_SHARED)
+        return GE_OK;
+    len = h.holder;
+    memcpy(b, doc_iobuf, len);
+    head_share(b);
+    /* One write of a few bytes in one sector: all of it reaches the disk, or
+     * nothing. */
+    if (os_seek(j->f, 0, OS_SEEK_SET) != 0 || os_write(j->f, b, len) != (i16)len)
+        rc = GE_IO;
+    if (rc == GE_OK)
+        rc = os_sync(j->f);
+    if (rc != GE_OK)
+        j->shared = 0;
+    return rc;
+}
+
+int jr_server(Journal *j, u32 rev, u32 time, u32 author, int what, int n, u32 a,
+              u32 b, u32 c)
+{
+    u8 p[JRS_MAX];
+    u16 len = 1;
+
+    p[0] = (u8)what;
+    if (n > 0)
+        len = (u16)(len + gus_vput(p + len, a));
+    if (n > 1)
+        len = (u16)(len + gus_vput(p + len, b));
+    if (n > 2)
+        len = (u16)(len + gus_vput(p + len, c));
+    return jr_append(j, JR_SERVER, 0, rev, time, author, p, len);
 }
 
 /* ---- reading ---- */
@@ -625,8 +691,12 @@ static void dump_name(IoWr *w, const u8 *p, const u8 *end)
 static void dump_entry(IoWr *w, const JrEntry *e)
 {
     static const char *const kinds[] = { "?", "AUTHOR", "SNAPSHOT", "OP",
-                                         "NAME", "RECOVER", "WORD", "POINT" };
-    static const char marks[] = "JURN";     /* JOIN UNDO REDO NOUNDO */
+                                         "NAME", "RECOVER", "WORD", "POINT",
+                                         "SERVER" };
+    static const char *const server[] = { "?", "rev", "ack", "sent", "clean",
+                                          "detached", "back", "batch" };
+    /* JOIN UNDO REDO NOUNDO, and if it has any of them DERIVED REMOTE */
+    static const char marks[] = "JURNDO";
     const u8 *end = e->data + e->n;
     char day[12], hm[8];
     GusDate t;
@@ -638,8 +708,8 @@ static void dump_entry(IoWr *w, const JrEntry *e)
     gus_fmt_date(day, &t);
     gus_fmt_hm(hm, &t);
     io_printf(w, "%lu %s ", (unsigned long)e->off,
-              e->kind <= JR_POINT ? kinds[e->kind] : kinds[0]);
-    for (i = 0; i < 4; i++)
+              e->kind <= JR_SERVER ? kinds[e->kind] : kinds[0]);
+    for (i = 0; i < (e->flags >> 4 != 0 ? 6 : 4); i++)
         io_putc(w, e->flags & (1 << i) ? marks[i] : '-');
     io_printf(w, " rev=%lu %s %s:%02d author=%lu ", (unsigned long)e->rev,
               day, hm, (int)t.sec, (unsigned long)e->author);
@@ -649,6 +719,12 @@ static void dump_entry(IoWr *w, const JrEntry *e)
         dump_name(w, e->data + i, end);
     } else if (e->kind == JR_NAME) {
         dump_name(w, e->data, end);
+    } else if (e->kind == JR_SERVER && e->n > 0) {
+        const u8 *p = e->data + 1;
+
+        io_printf(w, "%s", *e->data <= JRS_BATCH ? server[*e->data] : server[0]);
+        for (; p < end && (i = gus_vget(p, end, &v)) > 0; p += i)
+            io_printf(w, " %lu", (unsigned long)v);
     } else if ((e->kind == JR_SNAPSHOT || e->kind == JR_RECOVER) &&
                jr_get_state(e, &st)) {
         io_printf(w, "size=%lu sum=%08lx%08lx", (unsigned long)st.id.size,

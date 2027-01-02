@@ -114,6 +114,9 @@ int tx_sug_spell(TxDoc *d, const char *const mark[4])
         open = on;
         pos += n;
     }
+    /* No suggestion is left that an end of a paragraph could belong to. */
+    if (rc == GE_OK)
+        rc = tx_set_pattr(t, 0, tx_len(t), TXP_SUG, 0);
     return rc;
 }
 

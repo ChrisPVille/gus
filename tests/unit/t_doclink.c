@@ -1,0 +1,715 @@
+/* t_doclink.c -- a client and a server of a document that several people change
+ * (src/doc/doclink.c, docsync.c, docserv.c): each event of
+ * docs/phase3/transform.md, 3.3, by hand, undo, and what goes wrong. Random
+ * sessions are in t_xffuzz.c. */
+#include "gustext.h"
+#include "gusedit.h"
+#include "t_xf.h"
+
+static u8 op[DOC_OP_MAX];
+
+/* ================= texts ================= */
+
+static void none(Doc *d) { }
+static void no_change(Doc *d, int who) { }
+static int no_others(Doc *d, int who, int after) { return 1; }
+static u32 all_of(Doc *d) { return doc_type(d)->checksum(doc_model(d)); }
+static int fine(Doc *d)
+{
+    return tx_check(((const TxDoc *)doc_model(d))->text) == GE_OK;
+}
+static void took(int c) { }
+
+static const XfType plain = {
+    "write", &ed_doctype_write, none, none, no_change, no_others, all_of, fine,
+    took, none
+};
+
+static Doc *doc(int c)
+{
+    return c < 0 ? xf_d : xf_c[c].d;
+}
+
+static const TxDoc *model(int c)
+{
+    return (const TxDoc *)doc_model(doc(c));
+}
+
+/* The text with '|' for the ends of paragraphs, without the last one. */
+static const char *text(int c)
+{
+    static char buf[300];
+    const TxDoc *d = model(c);
+    u16 i, n = (u16)GUS_MIN(tx_len(d->text) - 1, sizeof buf - 1);
+    u8 k;
+
+    for (i = 0; i < n; i++) {
+        k = tx_char(d->text, i);
+        buf[i] = (char)(k == '\n' ? '|' : k);
+    }
+    buf[n] = '\0';
+    return buf;
+}
+
+static void start(int clients)
+{
+    xf = &plain;
+    xf_strict = 1;
+    CHECK(xf_open(clients));
+}
+
+static int put(int c, u32 pos, const char *s, int flags)
+{
+    return doc_apply(doc(c), op, tx_op_insert(op, sizeof op, pos,
+                     (const u8 *)s, (u16)strlen(s), 0), flags);
+}
+
+static int del(int c, u32 pos, u32 n, int flags)
+{
+    return doc_apply(doc(c), op, tx_op_delete(op, sizeof op, pos, n), flags);
+}
+
+static int prop(int c, const char *key, const char *value)
+{
+    return doc_apply(doc(c), op, tx_op_prop(op, sizeof op, key, value), 0);
+}
+
+static void server(void)
+{
+    while (xf_to != NULL)
+        xf_server_step();
+}
+
+static void client(int c)
+{
+    while (xf_c[c].in != NULL)
+        xf_client_step(c);
+}
+
+/* All is sent and has come, and everybody has `want`. */
+static void settle(const char *want)
+{
+    int c;
+
+    xf_quiet();
+    xf_same();
+    for (c = -1; c < xf_n; c++)
+        CHECK_STR(text(c), want);
+}
+
+/* ================= the events ================= */
+
+static void t_typing(void)
+{
+    DocLink *l;
+
+    start(2);
+    l = doc_link(doc(0));
+    CHECK_EQ(l->state, DOC_S_SYNCED);
+    CHECK_EQ(put(0, 0, "a", 0), GE_OK);
+    CHECK_EQ(l->state, DOC_S_SYNCED);
+    xf_send(0);
+    CHECK_EQ(l->state, DOC_S_WAITING);
+    /* One batch is under way; what is typed meanwhile is one operation. */
+    doc_undo_break(doc(0));
+    CHECK_EQ(put(0, 1, "b", DOC_JOIN), GE_OK);
+    CHECK_EQ(put(0, 2, "c", DOC_JOIN), GE_OK);
+    CHECK_EQ(put(0, 3, "d", DOC_JOIN), GE_OK);
+    CHECK_EQ(l->fly.n, 1);
+    CHECK_EQ(l->buf.n, 1);
+    CHECK_EQ(l->undo.n, 2);
+    xf_send(0);                         /* not yet */
+    CHECK_EQ(l->buf.n, 1);
+    CHECK_EQ(put(1, 0, "x", 0), GE_OK);
+    xf_send(1);
+    server();
+    CHECK_STR(text(-1), "ax");
+    client(0);
+    CHECK_EQ(l->state, DOC_S_SYNCED);
+    /* x came to the server before what he typed meanwhile. */
+    CHECK_STR(text(0), "axbcd");
+    settle("axbcd");
+    CHECK_EQ(doc_undo(doc(0)), GE_OK);
+    settle("ax");
+    CHECK_EQ(doc_undo(doc(0)), GE_OK);
+    settle("x");
+    CHECK_EQ(doc_undo(doc(0)), GE_NOTFOUND);
+    CHECK_EQ(doc_redo(doc(0)), GE_OK);
+    CHECK_EQ(doc_redo(doc(0)), GE_OK);
+    settle("axbcd");
+    xf_close();
+}
+
+static void t_tick(void)
+{
+    u32 now = 10000;
+
+    start(1);
+    CHECK_EQ(doc_save_as(doc(0), "c0.gw"), GE_OK);
+    CHECK_EQ(put(0, 0, "a", 0), GE_OK);
+    doc_tick(doc(0), now);
+    CHECK_EQ(doc_link(doc(0))->state, DOC_S_WAITING);
+    server();
+    client(0);
+    CHECK_EQ(put(0, 1, "b", 0), GE_OK);
+    doc_tick(doc(0), now + DOC_SEND_MS - 1);
+    CHECK_EQ(doc_link(doc(0))->state, DOC_S_SYNCED);
+    doc_tick(doc(0), now + DOC_SEND_MS);
+    CHECK_EQ(doc_link(doc(0))->state, DOC_S_WAITING);
+    settle("ab");
+    xf_close();
+}
+
+/* A refusal: with what was done since. */
+static void t_refused(void)
+{
+    start(2);
+    CHECK_EQ(put(0, 0, "one ", 0), GE_OK);
+    settle("one ");
+    CHECK_EQ(put(0, 4, "two ", 0), GE_OK);
+    xf_send(0);
+    CHECK_EQ(put(0, 8, "three ", 0), GE_OK);
+    CHECK_EQ(del(0, 0, 1, 0), GE_OK);
+    CHECK_EQ(put(1, 4, "x", 0), GE_OK);
+    xf_refuse = GE_PERM;
+    server();
+    xf_send(1);
+    server();
+    client(0);
+    CHECK_STR(text(0), "one x");        /* only his own work is gone */
+    CHECK_EQ(xf_c[0].told[DOC_L_BACK], 0);      /* told when all is there */
+    /* He goes on. */
+    CHECK_EQ(put(0, 0, "+", 0), GE_OK);
+    CHECK_EQ(doc_link(doc(0))->state, DOC_S_RESYNC);
+    settle("+one x");
+    CHECK_EQ(xf_c[0].told[DOC_L_BACK], 1);
+    CHECK_EQ(xf_c[0].steps, 3);
+    CHECK_EQ(xf_c[0].why, -GE_PERM);
+    CHECK_STR(xf_c[0].who, "");
+    CHECK_EQ(doc_undo(doc(0)), GE_OK);
+    CHECK_EQ(doc_undo(doc(0)), GE_NOTFOUND);
+    settle("one x");
+    xf_close();
+}
+
+static void t_breaks(void)
+{
+    start(2);
+    /* The batch never arrives. */
+    CHECK_EQ(put(0, 0, "a", 0), GE_OK);
+    xf_send(0);
+    xf_drop(xf_take(&xf_to));
+    doc_link_down(doc(0));
+    xf_c[0].up = 0;
+    CHECK_EQ(doc_link(doc(0))->state, DOC_S_DETACHED);
+    CHECK_EQ(put(1, 0, "x", 0), GE_OK);
+    xf_send(1);
+    server();
+    CHECK_EQ(put(0, 1, "b", 0), GE_OK);
+    settle("xab");
+    CHECK_EQ(doc_srv_rev(xf_s), 3);
+    /* It arrives, and the answer does not. */
+    CHECK_EQ(put(0, 3, "c", 0), GE_OK);
+    xf_send(0);
+    server();
+    xf_drop(xf_take(&xf_c[0].in));
+    doc_link_down(doc(0));
+    doc_srv_leave(xf_s, xf_c[0].no);
+    xf_c[0].up = 0;
+    CHECK_EQ(put(0, 4, "d", 0), GE_OK);
+    CHECK_EQ(del(1, 0, 1, 0), GE_OK);
+    settle("abcd");
+    CHECK_EQ(doc_srv_rev(xf_s), 6);
+    /* The user sees nothing of it. */
+    CHECK_EQ(xf_c[0].told[DOC_L_BACK], 0);
+    xf_close();
+}
+
+/* Messages that come twice, or from before. */
+static void t_twice(void)
+{
+    DocMsg m;
+    const DocLink *l;
+
+    start(2);
+    l = doc_link(doc(0));
+    CHECK_EQ(put(0, 0, "a", 0), GE_OK);
+    xf_send(0);
+    memset(&m, 0, sizeof m);
+    m.who = "";
+    m.kind = DOC_M_OP;
+    m.seq = 1;
+    CHECK_EQ(doc_ops_append(&m.ops, &l->fly), GE_OK);
+    server();
+    CHECK_EQ(doc_srv_msg(xf_s, xf_c[0].no, &m), GE_OK);
+    CHECK_EQ(doc_srv_rev(xf_s), 1);
+    CHECK_STR(text(-1), "a");
+    client(0);
+    /* A REMOTE that he has had, one with a gap, answers to nothing. */
+    m.kind = DOC_M_REMOTE;
+    m.rev = 1;
+    m.seq = 0;
+    CHECK_EQ(doc_link_msg(doc(0), &m), GE_OK);
+    CHECK_STR(text(0), "a");
+    m.kind = DOC_M_ACK;
+    m.seq = 9;
+    CHECK_EQ(doc_link_msg(doc(0), &m), GE_OK);
+    m.kind = DOC_M_NAK;
+    CHECK_EQ(doc_link_msg(doc(0), &m), GE_OK);
+    CHECK_STR(text(0), "a");
+    CHECK_EQ(l->state, DOC_S_SYNCED);
+    m.kind = DOC_M_REMOTE;
+    m.rev = 5;
+    m.seq = 0;
+    CHECK_EQ(doc_link_msg(doc(0), &m), GE_OK);
+    CHECK_EQ(l->state, DOC_S_RESYNC);
+    m.kind = 77;
+    CHECK_EQ(doc_link_msg(doc(0), &m), GE_UNSUPPORTED);
+    doc_ops_free(&m.ops);
+    settle("a");
+    /* A list that is none. */
+    m.kind = DOC_M_OP;
+    m.seq = 2;
+    m.rev = 1;
+    CHECK_EQ(doc_ops_add(&m.ops, (const u8 *)"\1\377\377", 3, 0), GE_OK);
+    CHECK_EQ(doc_srv_msg(xf_s, xf_c[1].no, &m), GE_OK);
+    CHECK_EQ(xf_c[1].in != NULL && xf_c[1].in->m.kind == DOC_M_NAK, 1);
+    doc_ops_free(&m.ops);
+    settle("a");
+    CHECK_EQ(doc_srv_msg(xf_s, 9, &m), GE_RANGE);
+    xf_close();
+}
+
+static void t_behind(void)
+{
+    int i;
+
+    start(2);
+    doc_srv_limit(xf_s, 3, 10);
+    /* On a live line: once more, and it goes. */
+    CHECK_EQ(put(0, 0, "a", 0), GE_OK);
+    xf_send(0);
+    for (i = 0; i < 5; i++) {
+        XfMail *q = xf_take(&xf_to);
+
+        CHECK_EQ(put(1, 0, "x", 0), GE_OK);
+        xf_send(1);
+        server();
+        client(1);
+        q->next = xf_to;
+        xf_to = q;
+    }
+    server();
+    CHECK_EQ(doc_srv_rev(xf_s), 5);
+    settle("xxxxxa");
+    /* After a break: he needs the document anew. */
+    doc_link_down(doc(0));
+    doc_srv_leave(xf_s, xf_c[0].no);
+    xf_c[0].up = 0;
+    for (i = 0; i < 4; i++) {
+        CHECK_EQ(del(1, 0, 1, 0), GE_OK);
+        xf_send(1);
+        server();
+        client(1);
+    }
+    xf_mend(0);
+    server();
+    client(0);
+    CHECK_EQ(doc_link(doc(0))->state, DOC_S_LOST);
+    CHECK_EQ(xf_c[0].told[DOC_L_STALE], 1);
+    settle("xa");
+    xf_close();
+}
+
+/* The checksum finds what nothing else would. */
+static void t_check(void)
+{
+    start(2);
+    CHECK_EQ(put(0, 0, "abc", 0), GE_OK);
+    settle("abc");
+    CHECK_EQ(tx_delete(((TxDoc *)doc_model(doc(1)))->text, 1, 1), GE_OK);
+    /* Not while something of his is under way. */
+    CHECK_EQ(put(1, 0, "x", 0), GE_OK);
+    doc_srv_check(xf_s);
+    client(0);
+    client(1);
+    CHECK_EQ(doc_link(doc(1))->state, DOC_S_SYNCED);
+    CHECK_EQ(doc_undo(doc(1)), GE_OK);
+    xf_send(1);
+    server();
+    client(1);
+    client(0);
+    doc_srv_check(xf_s);
+    xf_expect = 1;
+    client(0);
+    client(1);
+    xf_expect = 0;
+    CHECK_EQ(doc_link(doc(0))->state, DOC_S_SYNCED);
+    CHECK_EQ(doc_link(doc(1))->state, DOC_S_LOST);
+    CHECK_EQ(xf_c[1].told[DOC_L_DIVERGED], 1);
+    /* What he types now stays with him until he has the document anew. */
+    CHECK_EQ(put(1, 0, "y", 0), GE_OK);
+    CHECK(!doc_can_undo(doc(1)));
+    settle("abc");
+    xf_close();
+}
+
+static void t_full(void)
+{
+    static char big[1001];
+    int i;
+
+    memset(big, 'b', 1000);
+    start(1);
+    doc_link_down(doc(0));
+    doc_srv_leave(xf_s, xf_c[0].no);
+    xf_c[0].up = 0;
+    for (i = 0; i < 40 && doc_link(doc(0))->state != DOC_S_LOST; i++)
+        CHECK_EQ(put(0, 0, big, 0), GE_OK);
+    CHECK(i * 1000L >= (long)DOC_OWN_MAX - 1100 &&
+          i * 1000L <= (long)DOC_OWN_MAX + 1100);
+    CHECK_EQ(xf_c[0].told[DOC_L_FULL], 1);
+    /* Nothing of it is lost here. */
+    CHECK_EQ(tx_len(model(0)->text), i * 1000L + 1);
+    settle("");
+    xf_close();
+}
+
+/* He goes on alone. */
+static void t_alone(void)
+{
+    u32 rev;
+
+    start(1);
+    CHECK_EQ(put(0, 0, "ab", 0), GE_OK);
+    settle("ab");
+    CHECK_EQ(doc_link_open(doc(0), &xf_cl_host, &xf_c[0], 1, 0), GE_BUSY);
+    rev = doc_srv_rev(xf_s);
+    doc_link_close(doc(0));
+    CHECK(doc_link(doc(0)) == NULL);
+    CHECK(!doc_can_undo(doc(0)));
+    CHECK_EQ(put(0, 2, "c", 0), GE_OK);
+    CHECK_EQ(put(0, 3, "d", DOC_JOIN), GE_OK);
+    CHECK_EQ(doc_undo(doc(0)), GE_OK);
+    CHECK_STR(text(0), "ab");
+    CHECK_EQ(doc_redo(doc(0)), GE_OK);
+    CHECK_EQ(doc_undo(doc(0)), GE_OK);
+    /* And back: it is as the server has it. */
+    xf_attach(0, rev);
+    CHECK_EQ(put(0, 2, "e", 0), GE_OK);
+    settle("abe");
+    xf_close();
+}
+
+/* Who lost what, told to the one who lost it. */
+static void t_notes(void)
+{
+    DocNote n;
+
+    start(2);
+    CHECK_EQ(prop(0, "title", "red"), GE_OK);
+    CHECK_EQ(prop(1, "title", "blue"), GE_OK);
+    xf_send(0);
+    xf_send(1);
+    settle("");
+    CHECK_STR(tx_prop_get(model(0), "title"), "blue");
+    CHECK_EQ(xf_c[0].told[DOC_L_NOTE], 1);
+    CHECK_EQ(xf_c[1].told[DOC_L_NOTE], 0);
+    CHECK_EQ(xf_c[0].note.what, DOC_LOST_SET);
+    CHECK_STR(xf_c[0].note.who, "bob");
+    CHECK_STR(xf_c[0].note.where, "title");
+    CHECK_STR(xf_c[0].note.was, "red");
+    CHECK_EQ(doc_link_note(doc(0), 0, &n), GE_OK);
+    CHECK_STR(n.was, "red");
+    CHECK_EQ(doc_link_note(doc(0), 1, &n), GE_NOTFOUND);
+    CHECK_EQ(doc_link_note(doc(1), 0, &n), GE_NOTFOUND);
+    xf_close();
+}
+
+/* ================= undo ================= */
+
+static void t_undo(void)
+{
+    start(2);
+    CHECK_EQ(put(0, 0, "mine", 0), GE_OK);
+    settle("mine");
+    CHECK_EQ(put(1, 2, "HIS", 0), GE_OK);
+    settle("miHISne");
+    /* Only what is his own goes. */
+    CHECK_EQ(doc_undo(doc(0)), GE_OK);
+    settle("HIS");
+    CHECK_EQ(doc_redo(doc(0)), GE_OK);
+    settle("miHISne");
+    /* All of it is gone already. */
+    CHECK_EQ(del(1, 0, 2, 0), GE_OK);
+    CHECK_EQ(del(1, 3, 2, 0), GE_OK);
+    settle("HIS");
+    CHECK_EQ(xf_c[0].told[DOC_L_GONE], 0);
+    CHECK_EQ(doc_undo(doc(0)), GE_OK);
+    CHECK_EQ(xf_c[0].told[DOC_L_GONE], 1);
+    settle("HIS");
+    /* A step of two whose first operation is gone does not take the step before
+     * it along. */
+    CHECK_EQ(put(0, 3, "a", 0), GE_OK);
+    CHECK_EQ(put(0, 4, "b", 0), GE_OK);
+    CHECK_EQ(put(0, 0, "c", DOC_JOIN), GE_OK);
+    settle("cHISab");
+    CHECK_EQ(del(1, 0, 1, 0), GE_OK);
+    settle("HISab");
+    CHECK_EQ(doc_undo(doc(0)), GE_OK);
+    settle("HISa");
+    CHECK_EQ(doc_undo(doc(0)), GE_OK);
+    settle("HIS");
+    /* A new change ends redo; one of somebody else does not. */
+    CHECK_EQ(put(1, 0, "-", 0), GE_OK);
+    settle("-HIS");
+    CHECK(doc_can_redo(doc(0)));
+    CHECK_EQ(doc_redo(doc(0)), GE_OK);
+    settle("-HISa");
+    CHECK_EQ(put(0, 0, "x", 0), GE_OK);
+    CHECK(!doc_can_redo(doc(0)));
+    settle("x-HISa");
+    xf_close();
+}
+
+static void t_undo_bound(void)
+{
+    static char big[501];
+    u16 i, n;
+    DocLink *l;
+
+    memset(big, 'b', 500);
+    start(2);
+    l = doc_link(doc(0));
+    for (i = 0; i < 2 * (DOC_UNDO_MAX / 500); i++) {
+        CHECK_EQ(put(0, 0, big, 0), GE_OK);
+        CHECK_EQ(del(0, 0, 500, 0), GE_OK);     /* its undo has the text */
+        xf_quiet();
+        CHECK(l->undo.len + l->redo.len <= DOC_UNDO_MAX);
+        if (gt_fails > 0)
+            return;
+    }
+    n = l->undo.n;
+    CHECK(n >= DOC_UNDO_MAX / 500 - 2);
+    for (i = 0; doc_can_undo(doc(0)) && i < 1000; i++) {
+        CHECK_EQ(doc_undo(doc(0)), GE_OK);
+        CHECK(l->undo.len + l->redo.len <= DOC_UNDO_MAX);
+        if (i % 4 == 3)
+            xf_quiet();
+    }
+    CHECK_EQ(i, n);
+    settle("");
+    /* A long batch of somebody else: that is not kept either. */
+    CHECK_EQ(put(0, 0, "a", 0), GE_OK);
+    for (i = 0; i < DOC_UNDO_MAX / 500 + 1; i++) {
+        CHECK_EQ(put(1, 0, big, 0), GE_OK);
+        xf_quiet();
+        CHECK(l->undo.len + l->redo.len <= DOC_UNDO_MAX);
+    }
+    CHECK(!doc_can_undo(doc(0)));
+    xf_same();
+    xf_close();
+}
+
+/* An editor that takes back what it has begun: nobody hears of it. */
+static void t_cancel(void)
+{
+    DocLink *l;
+    Doc *d;
+
+    start(2);
+    l = doc_link(doc(0));
+    CHECK_EQ(put(0, 0, "ab", 0), GE_OK);
+    CHECK_EQ(put(0, 0, "x", 0), GE_OK);
+    CHECK_EQ(del(0, 1, 1, DOC_JOIN), GE_OK);
+    CHECK_EQ(put(0, 1, "yyy", DOC_JOIN), GE_OK);
+    CHECK_EQ(doc_cancel(doc(0)), GE_OK);
+    CHECK_STR(text(0), "ab");
+    CHECK(!doc_can_redo(doc(0)));
+    CHECK_EQ(l->buf.n, 1);
+    CHECK_EQ(l->undo.n, 1);
+    CHECK_EQ(doc_undo(doc(0)), GE_OK);
+    CHECK_STR(text(0), "");
+    settle("");
+    /* The first one has been sent. */
+    CHECK_EQ(put(0, 0, "ab", 0), GE_OK);
+    xf_send(0);
+    CHECK_EQ(doc_cancel(doc(0)), GE_OK);
+    CHECK(!doc_can_redo(doc(0)));
+    settle("");
+    xf_close();
+    /* And alone. */
+    CHECK_EQ(doc_open(&d, &ed_doctype_write, NULL, DOC_CREATE, NULL), GE_OK);
+    xf_n = 1;
+    xf_c[0].d = d;
+    CHECK_EQ(put(0, 0, "ab", 0), GE_OK);
+    CHECK_EQ(put(0, 0, "x", 0), GE_OK);
+    CHECK_EQ(doc_cancel(d), GE_OK);
+    CHECK_STR(text(0), "ab");
+    CHECK(!doc_can_redo(d));
+    CHECK_EQ(doc_undo(d), GE_OK);
+    CHECK_STR(text(0), "");
+    CHECK_EQ(doc_redo(d), GE_OK);
+    CHECK_STR(text(0), "ab");
+    doc_discard(d);
+}
+
+/* ================= what the random sessions found ================= */
+
+/* A suggestion without text is not in a file, so who has loaded that does not
+ * know it: whoever sets its range again tells all of it. */
+static void t_void(void)
+{
+    TxComment c;
+
+    start(2);
+    CHECK_EQ(put(0, 0, "abc", 0), GE_OK);
+    memset(&c, 0, sizeof c);
+    c.id = 7;
+    c.flags = TXC_INS;
+    c.author = "ann";
+    c.text = "";
+    c.from = 1;
+    c.to = 2;
+    CHECK_EQ(doc_apply(doc(0), op, tx_op_cmt(op, sizeof op, &c), 0), GE_OK);
+    CHECK_EQ(del(0, 1, 1, 0), GE_OK);
+    settle("ac");
+    CHECK_EQ(tx_cmt_count(model(1)), 1);
+    xf_anew(1);
+    CHECK_EQ(tx_cmt_count(model(1)), 0);
+    /* By undo, and by a range alone. */
+    CHECK_EQ(doc_undo(doc(0)), GE_OK);
+    settle("abc");
+    CHECK_EQ(tx_cmt_count(model(1)), 1);
+    CHECK_EQ(del(0, 1, 1, 0), GE_OK);
+    settle("ac");
+    xf_anew(1);
+    CHECK_EQ(doc_apply(doc(0), op, tx_op_add_anchor(op, 0, sizeof op, 7, 0, 1),
+                       0), GE_OK);
+    settle("ac");
+    CHECK_EQ(tx_cmt_count(model(1)), 1);
+    /* The server has it from a file: refused. */
+    CHECK_EQ(del(0, 0, 1, 0), GE_OK);
+    settle("c");
+    c.text = NULL;
+    CHECK_EQ(tx_op_apply((TxDoc *)doc_model(xf_d), op,
+                         tx_op_cmt(op, sizeof op, &c)), GE_OK);
+    CHECK_EQ(tx_cmt_count(model(-1)), 0);
+    CHECK_EQ(doc_apply(doc(0), op, tx_op_add_anchor(op, 0, sizeof op, 7, 0, 1),
+                       0), GE_OK);
+    settle("c");
+    CHECK_EQ(xf_c[0].told[DOC_L_BACK], 1);
+    xf_close();
+}
+
+/* The end of a paragraph that is suggested and in no suggestion: one settles it
+ * while another one goes on with it. A file has to keep that. */
+static void t_mark(void)
+{
+    start(2);
+    CHECK_EQ(put(0, 0, "ab", 0), GE_OK);
+    CHECK_EQ(doc_apply(doc(0), op, tx_op_insert(op, sizeof op, 1,
+                       (const u8 *)"\n", 1, TXP_SUG_INS), 0), GE_OK);
+    CHECK_EQ(doc_apply(doc(0), op, tx_op_insert(op, sizeof op, 3,
+                       (const u8 *)"\n", 1, TXP_SUG_DEL), 0), GE_OK);
+    settle("a|b|");
+    xf_anew(1);
+    CHECK_EQ(tx_attr(model(1)->text, 1) & TXP_SUG, TXP_SUG_INS);
+    CHECK_EQ(tx_attr(model(1)->text, 3) & TXP_SUG, TXP_SUG_DEL);
+    settle("a|b|");
+    xf_close();
+}
+
+/* Saving, under another name too, and making the journal smaller move what is in
+ * it; the clean point goes along. */
+static void t_saved(void)
+{
+    Doc *d;
+    int i;
+
+    start(2);
+    CHECK_EQ(put(0, 0, "abc", 0), GE_OK);
+    settle("abc");
+    CHECK_EQ(put(0, 3, "d", 0), GE_OK);
+    doc_history_limit(doc(0), 200);
+    CHECK_EQ(doc_save_as(doc(0), "a.gw"), GE_OK);
+    xf_send(0);
+    CHECK_EQ(doc_save_as(doc(0), "b.gw"), GE_OK);
+    while (doc_idle(doc(0)))
+        ;
+    xf_refuse = GE_PERM;
+    settle("abc");
+    CHECK_EQ(xf_c[0].told[DOC_L_BACK], 1);
+    CHECK_EQ(doc_save_as(xf_d, "x.gw"), GE_PERM);
+    xf_close();
+    os_remove("a.gw");
+    os_remove(".a.gw.gj");
+    /* Alone: undo after Save As from a document whose history is too long. */
+    CHECK_EQ(doc_open(&d, &ed_doctype_write, NULL, DOC_CREATE, NULL), GE_OK);
+    xf_n = 1;
+    xf_c[0].d = d;
+    doc_history_limit(d, 300);
+    CHECK_EQ(doc_save_as(d, "a.gw"), GE_OK);
+    for (i = 0; i < 30; i++)
+        CHECK_EQ(put(0, 0, "0123456789", 0), GE_OK);
+    CHECK_EQ(doc_save(d), GE_OK);
+    doc_close(d);
+    CHECK_EQ(doc_open(&d, &ed_doctype_write, "a.gw", 0, NULL), GE_OK);
+    xf_c[0].d = d;
+    doc_history_limit(d, 300);
+    CHECK_EQ(del(0, 0, 290, 0), GE_OK);
+    CHECK_EQ(put(0, 0, "x", 0), GE_OK);
+    CHECK_EQ(doc_save_as(d, "b.gw"), GE_OK);
+    CHECK_EQ(doc_undo(d), GE_OK);
+    CHECK_STR(text(0), "0123456789");
+    CHECK_EQ(doc_undo(d), GE_OK);
+    CHECK_EQ(tx_len(model(0)->text), 301);
+    xf_forget(d);
+    os_remove("a.gw");
+    os_remove(".a.gw.gj");
+}
+
+/* What cannot be attached. */
+static void t_cannot(void)
+{
+    static const DocHost host = { xf_cl_send, xf_cl_tell };
+    Doc *d;
+    DocSrv *s;
+
+    CHECK_EQ(doc_open(&d, &ed_doctype_write, NULL, DOC_CREATE, NULL), GE_OK);
+    CHECK_EQ(doc_save_as(d, "a.gw"), GE_OK);
+    doc_close(d);
+    CHECK_EQ(doc_open(&d, &ed_doctype_write, "a.gw", DOC_READONLY, NULL),
+             GE_OK);
+    CHECK_EQ(doc_link_open(d, &host, &xf_c[0], 1, 0), GE_PERM);
+    CHECK_EQ(doc_srv_open(&s, d, &xf_sv_host, NULL, 1), GE_PERM);
+    doc_close(d);
+    os_remove("a.gw");
+    os_remove(".a.gw.gj");
+}
+
+int main(void)
+{
+    setvbuf(stdout, NULL, _IOLBF, 1024);
+    CHECK_EQ(mem_init(300000UL, 120000UL, 0), GE_OK);
+    GT_RUN(t_typing);
+    GT_RUN(t_tick);
+    GT_RUN(t_refused);
+    GT_RUN(t_breaks);
+    GT_RUN(t_twice);
+    GT_RUN(t_behind);
+    GT_RUN(t_check);
+    GT_RUN(t_full);
+    GT_RUN(t_alone);
+    GT_RUN(t_notes);
+    GT_RUN(t_undo);
+    GT_RUN(t_undo_bound);
+    GT_RUN(t_cancel);
+    GT_RUN(t_void);
+    GT_RUN(t_mark);
+    GT_RUN(t_saved);
+    GT_RUN(t_cannot);
+    CHECK_EQ(mem_check(), GE_OK);
+    mem_shutdown();
+    return GT_END();
+}

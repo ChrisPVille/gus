@@ -83,8 +83,9 @@ li3 ol ol2 ol3 quote code caption title tr th`. Any other tag (for example
 keeps that style name and is written back unchanged.
 
 Flags, comma-separated after a colon: `l`, `c`, `r` (alignment), `pb` (page
-break before), `kn` (keep with next); `xi` and `xd` (the end of this
-paragraph is a suggested insertion or deletion, see below). Unknown flags are dropped with a
+break before), `kn` (keep with next); `xi` and `xd` (whether the end of this
+paragraph is a suggested insertion or deletion is the reverse of what the ranges
+say, see below). Unknown flags are dropped with a
 warning count (they cannot be represented in the 16-bit paragraph
 attribute).
 
@@ -245,7 +246,7 @@ comments follow the text only as far as its user moves the marks with it.
 
 A suggestion (WR-14) is a change that is still to be accepted. Suggested text
 has the mark `\ins{...}`, text that is to go stays in the file with
-`\del{...}`, and the end of a paragraph has the flag `xi` or `xd`. Who
+`\del{...}`. Who
 suggested it is said as for a comment, with numbers from the same series:
 
 ```
@@ -257,9 +258,15 @@ suggested it is said as for a comment, with numbers from the same series:
 
 - `\si{N}`, `\sd{N}` and `\sf{N}` stand where the range of suggestion N starts:
   an insertion, a deletion or a change of the format. `\se{N}` ends each.
-- To an insertion belong the characters of its range that have `\ins` or `xi`,
-  to a deletion those with `\del` or `xd`; where ranges overlap, the shortest
+- To an insertion belong the characters of its range that have `\ins`, to a
+  deletion those with `\del`; where ranges overlap, the shortest
   one of the kind has them. Other text in the range is not part of it.
+- The end of a paragraph that is in the range of an insertion belongs to it, and
+  so with a deletion. The flag `xi`, for a deletion `xd`, says that it is the
+  other way: in such a range the end is no part of it, and outside of one it is
+  suggested, by nobody in particular. The latter is rare: one user
+  settles a suggestion while another one goes on with it. GUS 0.2.0 reads it as
+  an end that is not suggested.
 - `@sg N LINK TIME AUTHOR<TAB>DATA`. LINK is the suggestion this one goes
   with, or 0: a replacement is a deletion and an insertion, settled together.
   TIME and AUTHOR are as in `@cm`. DATA is empty but for a format.

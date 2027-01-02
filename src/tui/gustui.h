@@ -443,6 +443,9 @@ void tui_status_msgf(const char *fmt, ...);
 /* After a message that nobody has asked for, such as a reminder: it stays for
  * two seconds even if the user goes on typing. */
 void tui_status_hold(void);
+/* The same for one that he must not miss, such as that somebody has overwritten
+ * what he wrote: bold, in the colours of an error. It opens no box. */
+void tui_status_loud(void);
 /* Something about the place of the cursor, such as a comment or the name of a
  * character: shown instead of the fields, until NULL is given. Call it in idle
  * time whenever the cursor has moved. Returns 0 if a message is in the way: try

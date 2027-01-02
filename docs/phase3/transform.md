@@ -695,6 +695,10 @@ server, new identifiers are taken from a grant.**
 - Calc: `ca_grant()` and what is with it in `ca_int.h`. Each number is given out
   once, also when the command is cancelled or taken back; the numbers of
   properties must be free on all sheets.
+- Text (built): `tx_cmt_grant_only()`, `tx_cmt_grant()` and `tx_cmt_grant_left()`. With no
+  number left a comment or suggestion fails with `GE_NOIDS`. The number of a void
+  suggestion is not used again while the document is shared: somebody may be
+  changing it.
 - Record sets (built): `rec_grant_only()`, `rec_grant()` and `rec_grant_left()`
   in `gusrec.h`; up to four ranges; `GE_NOIDS` when they are used up. One import
   (`RecBulk`) takes all its ids from the largest range and never from two,
@@ -713,24 +717,27 @@ server, new identifiers are taken from a grant.**
 Each replica journals what it applies, in the order it applies it, in full
 form, as today. Operations of others are journaled as they were applied here,
 that is, after the transform, with their author. The journal format gets
-version 4 (`docs/formats/gj.md` is changed in step 8 of section 9):
+version 4 (`docs/formats/gj.md`, built in step 8). It is written only for a document
+that is or was attached; every other journal stays version 3:
 
 | Addition | Form |
 |---|---|
 | Entry flag bit 4, DERIVED | The operation is a fix-up |
 | Entry flag bit 5, REMOTE | The operation came from the server |
-| Kind 8, SERVER | Payload: a byte, then varints. `1 rev`: the operations that follow, up to the next SERVER entry, are the server's revision `rev`. `2 seq rev`: the server gave the batch with this sequence number this revision. `3 seq`: the own operations since the last `3` or `2` were sent as this batch. `4 rev`: a clean point: the state here is exactly the server's revision `rev`. `5`: detached from here on |
+| Kind 8, SERVER | Payload: a byte, then varints. `1 rev`: the operations that follow, up to the next SERVER entry, are the server's revision `rev`. `2 seq rev`: the server gave the batch with this sequence number this revision. `3 seq`: the own operations since the last `3` or `2` were sent as this batch. `4 rev`: a clean point: the state here is exactly the server's revision `rev`. `5`: detached from here on. `6 rev`: the operations that follow take back what came after the clean point of revision `rev` (3.6). `7 client seq rev`, in the server's journal only and behind the operations of a revision: it is complete, and was this batch of this client |
 
 The flags of `doc_apply()` are not those of the journal: in memory
-`DOC_DERIVED` is 0x04, while on disk 0x04 is REDO and DERIVED is 0x10. Step 8
-translates it, as `doc_apply()` does with the others today.
+`DOC_DERIVED` is 0x04, while on disk 0x04 is REDO and DERIVED is 0x10.
+`doc_apply()` translates it, as it does with the others.
 
 The local revision (`doc_revision()`, operations applied ever) stays what it
 is. The server's revision is kept beside it.
 
 A **clean point** is a moment at which the client has nothing unacknowledged.
 It is written with the acknowledgement that empties the list, when the buffer
-is empty too. The client remembers the journal offset of the last one.
+is empty too. The client remembers the journal offset of the last one. A REMOTE that
+comes while nothing is unacknowledged is one, too, without an entry: a reader of
+the journal sees it from the entries before.
 
 ### 2.2 Undo and redo
 
@@ -757,8 +764,9 @@ co-editing undo is kept in memory instead, for an attached document only:
 - An undo that comes out empty (the colleague's change has overwritten all of
   mine) does nothing and says "Nothing of this change is left to take back".
   An undo for which the transform returns `DOC_XF_REFUSE` cannot be done; the
-  step is dropped with "This change can no longer be taken back: NAME has
-  changed the sheet since".
+  step is dropped with "This can no longer be taken back". The steps below it
+  would have to be carried over it, which is what was refused, so the whole list
+  goes with it.
 - **Redo** is a second list of the same kind: an undo puts the inverse of what
   it applied there, a remote operation is appended to it as `R` while it is not
   empty, a new operation of mine empties it.
@@ -771,16 +779,25 @@ co-editing undo is kept in memory instead, for an attached document only:
   before it.
 - A resync (section 3.6) and a merge after detached work (section 8) empty
   both lists.
-- **Open, for step 8: void suggestions.** A suggestion whose text is all gone
-  stays in the model, void, and an undo brings it back by text and an ANCHOR.
-  A file does not keep void suggestions. So a replica that was loaded from a
-  snapshot does not know it: it gets the text, ignores the ANCHOR, and the
-  suggestion is missing there. Recommendation: an undo that would set the range
-  of a void suggestion sends it whole, as a CMT with its value, in place of the
-  ANCHOR. Then it works for every replica however it was loaded, and the
-  snapshot stays an ordinary `.gw` file. The other way, a snapshot with a list of
-  the void suggestions behind it, needs a form of its own and does not help a
-  replica that loads the file after a crash. Redo needs the same.
+- **An operation with NOUNDO** of the user himself stands in the list as one of
+  somebody else: undo goes past it and leaves it alone.
+- **An editor that takes back what it has begun** (`doc_cancel()`) takes the step
+  out of the buffer and out of the undo list if it was not sent yet, so nobody hears
+  of it, and it cannot be done again.
+- **Void suggestions.** A suggestion whose text is all gone stays in the model,
+  void, and an undo brings it back by text and an ANCHOR. A file does not keep
+  void suggestions, so a replica that was loaded from a snapshot does not know
+  it. Therefore an undo or redo that sets the range of a void suggestion sends it
+  whole, as a CMT with its value, in place of the ANCHOR. That alone is not enough
+  (found by the fuzzer, seed `write 200844 2 213`): a claim on a suggestion can be
+  on its way while somebody deletes its text, and then an ordinary ANCHOR revives
+  it, without an undo. So the server does the same with every batch before it
+  passes it on. An ANCHOR for a suggestion that the server itself does not know,
+  because it was started from a file, is refused.
+- **Ends of paragraphs.** The fuzzer also found (`write 803869187 3 290`) that the end
+  of a paragraph can be left suggested with no suggestion around it, when one
+  user settles a suggestion while another one goes on with it. `.gw` lost that
+  mark. The flags `xi` and `xd` of a paragraph line now keep it (`docs/formats/gw.md`).
 - The argument that the list stays exact: carrying `U` over `R` is one TP1
   square. Its two paths are "my operation undone, then R as transformed" and
   "R, then my undo as transformed". The second is what the document did. So
@@ -806,7 +823,9 @@ Notes of Calc cells are properties and follow section 1.6.
   holds the colleagues' changes of that time as one entry by "others"
   (section 8.3).
 - **Thinning** joins neighbouring operations of one author (`DocType.join`).
-  It must not join across a SERVER entry.
+  It does not join an own operation with one of somebody else, nor across a
+  SERVER entry, and the journal of a document that is being served is not thinned:
+  the server reads old batches from it.
 - **A named version** under co-editing is a revision of the server with a
   label. The client sends the wish; the server writes the NAME entry at the
   revision it has then and tells all clients, which write the same NAME into
@@ -839,11 +858,12 @@ a deliberate deviation with the same effect on the wire. It goes into
 
 ### 3.2 State of one attached document
 
-`src/doc/docxf.c`, a struct `DocLink` that the remote back end owns:
+`src/doc/doclink.h`, a struct `DocLink` that the document owns (built; the code is in
+`doclink.c`, and what no key needs in `docsync.c`; the server is `docserv.c`):
 
 | Member | Meaning |
 |---|---|
-| `state` | `SYNCED`, `WAITING`, `DETACHED` or `RESYNC` |
+| `state` | `SYNCED`, `WAITING`, `DETACHED`, `RESYNC`, or `LOST`: the document has to be fetched anew |
 | `srv_rev` | The server's revision that this replica has applied |
 | `seq` | Sequence number of the last batch sent |
 | `own` | Two lists (`DocOps` of `src/doc/docxf.h`), a memory block each: the operations in flight, and the buffer. Each operation as length, flags, bare operation |
@@ -856,7 +876,9 @@ Limits: the two lists of `own` have together at most 4 KB on DOS and 16 KB
 elsewhere, and at most 64 operations. When an operation does not fit, the
 document goes to `DETACHED` although the link is up ("stalled"); it comes back
 through the merge of section 8 as soon as the acknowledgement arrives. This
-keeps the blocks bounded whatever the link does.
+keeps the blocks bounded whatever the link does. Until that merge is built (step
+10) the state is `LOST` instead: the work is in the document and its journal here,
+and the user is told that the server does not have it.
 
 ### 3.3 Events
 
@@ -880,20 +902,22 @@ applies the first one from others:
 operation comes in full form).
 
 1. If the buffer is not empty, `last_full` is set and the type has `join`: try
-   to join. If that works, replace the last buffer operation by the bare form
+   to join. Fix-ups are not joined. If that works, replace the last buffer operation by the bare form
    of the joined one and stop.
 2. Otherwise append its bare form, with its JOIN and DERIVED flags. Keep the
    full form as `last_full`.
 3. Unless it is an undo or redo, append its inverse to the undo list as `U`
    and empty the redo list.
-4. If `state` is `SYNCED` and 100 ms have passed since `sent_at`, send.
+4. If `state` is `SYNCED` and 100 ms have passed since `sent_at`, send. This is done
+   from the tick (`doc_link_tick()`), never in the key itself.
 
 **Send** (from 4, from the tick, and after an acknowledgement; only when
 nothing is in flight and the buffer is not empty).
 
 1. Everything in the buffer goes in flight. If the type has `whole_steps` and
-   the last undo step is still open (the next operation could join it), that
-   step stays behind.
+   the last undo step is still open (the next operation could join it), the step
+   is closed. (It would have stayed behind; but nothing of an editor is open when
+   the tick comes, and a step that waits for the next key could wait for ever.)
 2. Add 1 to `seq`. Write SERVER `3 seq` to the journal. Send OP with
    `srv_rev`, `seq`, the style names the operations use, and the operations
    with their flags.
@@ -923,11 +947,19 @@ each operation `x`, in order:
    with `DOC_JOIN`, and cut again if needed. The operation as it is counts for the
    lists and the wire.
 4. Append it to the undo list as `R`, and to the redo list if that is not
-   empty.
+   empty. An empty list takes none: it always begins with an own step.
 
 Then `srv_rev = rev`. Show the notes (section 4).
 
 **NAK(seq, reason) arrives.** Resync (3.6) and tell the user why.
+
+**STALE arrives** (3.4, point 2). To an OP on a live line: send the batch once more.
+It has been carried over everything that came meanwhile, so it is no longer behind.
+To a CATCHUP: merge as after detached work; until that is built, `LOST`.
+
+**CHECK(rev, sum) arrives** (SY-15). The client compares if it has just this
+revision and nothing unacknowledged; else it lets it pass, and the next one will
+do. If the sums differ: `LOST`, and the snapshot is loaded into a new document.
 
 **The link is lost.** `state` is `DETACHED`. Write SERVER `5`. `own` stays as
 it is. Own operations are from now on only journaled. Section 8.3 says how the
@@ -945,7 +977,9 @@ For OP(base, seq, operations) from client `c` on a document at revision `n`:
 3. The batch is the later side. Transform it with `lists()` against each batch
    from `base + 1` to `n`, in order. The server keeps the bare operations of
    the last batches in memory (16 KB for a document) and reads older ones from
-   its journal through `DocType.bare`.
+   its journal through `DocType.bare`. What it keeps and sends on is the bare
+   form of what it has applied, not of what it was sent: the two differ where an
+   operation was cut in two or a suggestion is told whole.
 4. If the transform refuses, or an operation is not allowed by the author's
    role (SY-13), or an operation fails to apply: answer NAK. Nothing was
    changed: operations are applied only after all of them were transformed and
@@ -953,14 +987,17 @@ For OP(base, seq, operations) from client `c` on a document at revision `n`:
    same, those before it are taken back with their inverses. `GE_TOOBIG`
    (1.7.3) is such a failure: the whole batch counts as refused. But a bare
    CELLS or COLS whose full form is too long is cut in two, as in 3.3.
-   Calc, open for this step: a NAME whose text another number already has. Two
-   users have defined the same new name at the same moment, each with a number
-   of a grant, which the transform cannot see (1.6.4). Recommendation: NAK, "NAME
-   has just defined rate, too"; only the server needs to look.
+   Calc: a NAME whose text another number already has, or a sheet with the name of
+   another one, is refused (`GE_EXISTS`). Two users have defined the same new name at
+   the same moment, each with a number of a grant, which the transform cannot see
+   (1.6.4). Only the server looks.
 5. Apply each operation (completed against the server's model), journal the
    batch as revision `n + 1` with author and time.
 6. ACK to `c`; REMOTE to every other client of the document, with the
    operations as transformed and the notes that concern that client.
+
+A batch that fails half way, and is taken back, leaves entries in the server's journal
+between a SERVER `1` and a `6`; only what a `7` ends is a revision.
 
 ### 3.5 A client that starts again with operations unacknowledged
 
@@ -998,16 +1035,18 @@ revision; the first line of each key stays, the one that is read and changed
 Used for a NAK, for a refusal found while transforming a REMOTE, and never for
 a failed CHECK (that is a reload of the snapshot, as the specification says).
 
-1. `state` is `RESYNC`. Keys that would change the document are held back, with
-   the line "Bringing NAME in line with the server".
+1. `state` is `RESYNC`. Keys are not held back: the taking back is done in one go,
+   with a box that shows the progress when it takes long, and what the user
+   types from then on is a new buffer that is sent when the catch-up is there.
 2. Apply the inverses of the journal entries after `clean_off`, last first,
    through `DocType.invert` and `apply`, journaled with NOUNDO. These inverses
    are exact: each entry is the full form that this replica completed. The
    model is now the server's revision `clean_rev`.
-3. Empty `own`, the undo list and the redo list. `srv_rev = clean_rev`.
-4. Ask for the batches after `clean_rev` and apply them as they are.
-5. Write SERVER `4`. `state` is `SYNCED`. Tell the user what was taken back
-   (section 4).
+3. Empty `own`, the undo list and the redo list. `srv_rev = clean_rev`. Write
+   SERVER `4`: another refusal before the catch-up is over starts from here.
+4. Ask for the batches after `clean_rev` and apply them as any REMOTE.
+5. `state` is `SYNCED`. Tell the user what was taken back (section 4): only now,
+   when he sees what stands there instead.
 
 If step 2 cannot read the journal that far (it was made smaller): reload the
 snapshot from the server.
@@ -1021,12 +1060,15 @@ question to the server (keeping the server's batches since the clean point in
 
 ## 4. Where the transform alone gives a poor result
 
-The transform calls `note()` for every change that lost. The server collects
-the notes of a batch, writes them to the document's conflict log, and sends
-each to the client whose change lost (with the REMOTE that carries the winning
-batch, or with the ACK if the loser is the sender). The client shows a line
-and keeps the note in a list for the document ("Conflicts", at most 32, oldest
-go), each with the lost value so that it can be put back by hand.
+The transform calls `note()` for every change that lost. A client whose change was
+not acknowledged yet finds the loss by itself when it transforms the REMOTE. If
+the change was acknowledged before, only the server sees it, and sends the
+note with the REMOTE that carries the winning batch. So nobody is told twice. In a
+catch-up there are none. The client shows a line and keeps the note in a list for the
+document ("Conflicts", at most 32, oldest go), each with the lost value so that it can
+be put back by hand. Built: the line (`app_told()` in `src/app/appshare.c`, the words in
+`src/res/desk.grc`) and the list (`doc_link_note()`). Not built: the window that shows
+the list, the server's conflict log, and the line for an open cell.
 
 | Case | Rule | What the loser is told |
 |---|---|---|
@@ -1053,7 +1095,11 @@ The undo of a deletion that beat an update brings back what the deleter saw:
 the record or row without the colleague's lost change. The colleague has the
 lost value in the conflict list.
 
-All these texts go into resource files. The ones above are proposals.
+All these texts are in `src/res/desk.grc`. They follow the owner's answer in section
+10: in capitals what happened to the user ("B7 WAS OVERWRITTEN by NAME (yours was:
+1,250)"), bold and in the colours of an error, until a key, but for 2 seconds at
+least. When one batch has overwritten several things, the line says how many, and
+each is among the messages of the home window.
 
 ---
 
@@ -1082,8 +1128,8 @@ operation and of its inverse: under 2,000 cycles for a typed character.
 
 Work on the arrival of a REMOTE is done from the event loop, one batch a
 slice. A batch of several large operations (a paste of 8 KB against a buffer
-of 4 KB) can take 150,000 cycles; the loop goes through it one operation a
-slice.
+of 4 KB) can take 150,000 cycles, 20 ms; it is applied whole, since between two
+of its operations the document is the state of no revision.
 
 ### 5.2 Memory for one attached document
 
@@ -1132,6 +1178,12 @@ arrived, where little is on the stack. Even on top of the deepest use seen it
 would come to about 4,850, which leaves 1,300. A buffer for the message must not
 be on the stack.
 
+Measured in step 8, in the DOS build under emu2, over 300 random sessions of each
+type, with the overlay manager at work and the listeners of the test only: a
+message at a client 922 bytes (text), 838 (records), 1,166 (Calc); undo or redo 922,
+598, 858; sending 424. On top of the deepest use seen that is 4,958, which leaves
+about 1,190.
+
 ### 5.4 Code and overlays on DOS
 
 Sizes are guesses from files of similar content.
@@ -1141,11 +1193,14 @@ Sizes are guesses from files of similar content.
 | `src/text/txxf.c` | Text transform, `tx_op_bare` | 4 KB | With `txop`: a REMOTE for a text arrives while the editor's sections are loaded |
 | `src/calc/caxf.c`, `cabare.c` | Grid transform, checksum, grants; the bare forms | 12.9 KB, measured | One section of their own. With `caop` they made every opened workbook push other sections out of the area: 52 to 54 loads for the Calc part of `make smoke-dos` and not 50 |
 | `src/rec/recxf.c` | Record transform | 1.5 KB | With `recop` |
-| `src/doc/docxf.c` | `lists()`, `DocLink`, the events of 3.3, the undo list | 5 KB | A section of its own. The three functions that run for a typed key (append to `own`, append `U`, send) go into `tools/mk/ovl.hot` |
-| `src/doc/docsync.c` | Restart (3.5), resync (3.6), the merge driver (8) | 4 KB | A section of its own; never needed for a key |
+| `src/doc/docxf.c` | `lists()` | 2.8 KB, measured | A section of its own |
+| `src/doc/doclink.c` | `DocLink`, the events of 3.3, the undo list | 8 KB, measured | Two sections: what runs for a typed key and in the tick (2.3 KB) is `doclink_h` in `tools/mk/ovl.hot` |
+| `src/doc/docsync.c` | Resync (3.6); to come: restart (3.5), the merge driver (8) | 3.9 KB, measured | A section of its own; never needed for a key |
+| `src/doc/docserv.c` | The server's side (3.4) | | Not in the DOS program; its tests include it |
 | `src/text/txmap.c` | The map of changes (8.2) | 5 KB (built) | With `txblame`, whose pieces it shares, and `txsugv`. No longer with `txjoin`, which is loaded while a document is edited |
 
-None of it is resident. A key loads no section: `make smoke-dos` counts that
+None of it is resident but the gates and what `gusdoc.c` has for it: step 8 took about
+1 KB (199.0 to 200.0 KB). A key loads no section: `make smoke-dos` counts that
 and must go on passing with a document attached to a test server. The server
 (`gusd`) is not built for DOS (SY-23 is a stretch item).
 
@@ -1164,10 +1219,13 @@ all three types, run once for each.
 - **The server's order** is the order in which the server takes batches from
   its one queue.
 - **Random delays.** Each step picks a client and one thing to do: make an
-  operation (40 of 100), undo (8), redo (2), send (15), let the server take one
-  batch (15), let the client receive one message (20). A message to a client
+  operation (39 of 100), undo (6), redo (4), send (15), let the server take one
+  batch (15), let the client receive one message (20), save, lose the line, come
+  back, or start anew from a snapshot (1). A message to a client
   waits in that client's queue until a receive step picks it. So any interleaving
-  that the protocol allows can come up.
+  that the protocol allows can come up. One message in 30 comes twice, one batch
+  in 60 is refused for the role, and in half of the sessions the server remembers
+  only 1 to 20 batches and little in memory, so that STALE and the journal are used.
 - **Grants** are given out by the test server as the real one will: each
   client gets ranges of its own.
 - **The end.** After the steps everything is delivered until all queues are
@@ -1214,6 +1272,18 @@ At the end of every session, and every 16 steps at a moment made quiet for it
    grid and the record set, where they exist, pass.
 5. **Refusals agree.** A batch the server refused was also given up by its
    client, and no other batch was.
+6. **Undo leaves the work of others alone.** What others have written is counted
+   before and after each undo.
+7. **The checksum sees every change.** For one batch in four the whole model of the
+   server is looked at before and after: if it changed, so did the checksum.
+
+A session must not depend on the clock, or the same seed gives another one: notes of
+Calc are signed with the minute, and two first documents made on both sides of a
+full minute differed, once in thousands of sessions.
+
+What the sessions cannot see: whether the user's own operations that are still in the
+buffer are the later side, as they have to be. With the sides swapped there all
+replicas still agree, only the wrong user wins. `t_doclink.c` checks it by hand.
 
 A separate pairwise test (`t_txxf.c`, `t_caxf.c`, `t_recxf.c`) checks the
 property of section 1.1 directly on two random operations on one random state,
@@ -1226,8 +1296,8 @@ smaller example than a session does.
   so that one seed gives one session on all three targets.
 - A session is a function of four numbers: type, seed, clients, steps.
   A failure prints them as the line to run: `t_xffuzz write 8812 3 60`.
-- On a failure the test also writes the session as a recorded session
-  (section 7) into its current directory, and tries shorter ones: the same seed
+- On a failure the test tries shorter ones (and, from step 12 on, writes the session as
+  a recorded session, section 7): the same seed
   with half the steps, again and again, and keeps the shortest that still
   fails.
 - A recorded session of a failure that was fixed is added to
@@ -1238,7 +1308,7 @@ smaller example than a session does.
 | Run | Sessions for each type | Time |
 |---|---|---|
 | `make test` on the host | 2,000 sessions of 60 steps, 3 clients, fixed seeds, with the sanitizers | about 10 s |
-| `make fuzz` on the host | 200,000 sessions, 2 to 5 clients, 40 to 400 steps, seeds from a start number given on the command line (default: the day) | about 20 minutes; run before every merge that touches a transform, a type's `apply` or `docxf.c` |
+| `make fuzz` on the host (`FUZZ=` another number, or `30m` for half an hour; `SEED=`, `TYPES=`) | 200,000 sessions, 2 to 5 clients, 40 to 400 steps, seeds from a start number given on the command line (default: the day) | about 20 minutes; run before every merge that touches a transform, a type's `apply` or `docxf.c` |
 | `make fuzz LONG=1` | 5 million sessions, without the sanitizers | a night; before a release |
 | `make test-dos`, `make test-cmmc` | 40 sessions of 30 steps, 3 clients, the first 40 seeds of the host run | under 10 s of 8 MHz |
 
@@ -1547,7 +1617,7 @@ and 7 after their even neighbours.
 | 5 | Records: checksum; notes with lost values | `recxf.c` | as above | all three |
 | 6 | Calc: the bare form and `op_complete`; `DOC_DERIVED` on fix-ups in `caedit.c`; a test that formula code is the same bytes on the three targets | `src/calc/cabare.c`, `caop.c`, `caedit.c` | `t_calc_ops.c` grows; all Calc tests still pass | all three |
 | 7 | Calc: `ca_prop_addressed`; the transform; checksum; grants for sheets, names, numbered keys | `src/calc/caxf.c` | `t_caxf.c`: table by hand; random pairs of editor-made steps | all three |
-| 8 | `DocLink`: the events of 3.3, the server's side of 3.4 as a function the test calls, the undo and redo lists, journal version 4, resync | `docxf.c`, `docjrnl.c`, `docs/formats/gj.md` | `t_xffuzz.c` with the checks of 6.3, text first, then records, then grid; `make fuzz` | host; reduced run on both targets |
+| 8 | `DocLink`: the events of 3.3, the server's side of 3.4 as a function the test calls, the undo and redo lists, journal version 4, resync (built) | `doclink.c`, `docsync.c`, `docserv.c`, `docxf.c`, `docjrnl.c`, `src/app/appshare.c`, `docs/formats/gj.md` | `t_doclink.c`, `t_linkpow.c` (power failures), `t_told.c`, `t_xffuzz.c` with the checks of 6.3, text first, then records, then grid; `make fuzz` | host; reduced run on both targets |
 | 9 | The map of changes | `src/text/txmap.c` | `t_txmap.c`: random operations against one-by-one application; overflow | all three |
 | 10 | Restart (3.5), the merge of 8.3 and 8.4, spool files | `src/doc/docsync.c` | `t_docsync.c`: a client detached for 500 operations against a server with 500; a crash at each stage | host; 50 against 50 on targets |
 | 11 | Packets of kind `'O'`; keeper; grants in packets; fall-back | `src/sync/`, `docs/formats/gsp.md` | `t_sync.c` grows: two machines, both edit, packets cross, twice exported | all three |
@@ -1612,10 +1682,10 @@ Checked with the C code:
 | Records: 1.7.2 | `t_recxf.c`: each cell by hand; 100,000 random pairs of operations and 20,000 pairs of lists on random sets of up to 20 records, whole models and checksums compared | Three rows were changed (1.7.2), and a `C` had to record what it deletes (1.7.1). Since then no failure |
 | Grid, the C code: all of 1.6.3 with steps as the editor makes them (one to three on each side, steps taken back among them), several sheets, formulas across them, arrays, names, rules, charts, hidden rows | `tests/unit/t_caxf.c`: 100,000 random pairs on each run on the host, 300 on each target; once 3,000,000 more with six other seeds, half of them on a grid of 9 rows and 5 columns, and 1,000,000 after the refusal of rules that name another sheet. Checksums after both orders, the inverses of all that was applied, and recalculated values of every eighth pair | No failure is left. 17 of 100 pairs are refused, which says more about the generator than about people: every rule it makes names the sheet Two. It was 9 before rules and tools that name another sheet were refused. For those a second check: a what-if table still looks at the cells it was made for. Found and repaired: the cell written twice (1.6.4). Found by reading before: sorts against rows, names on a sheet that goes, formulas a SHEET does not adjust |
 | The map of 8.2 | `t_txmap.c`: 20,000 random sequences of 1 to 400 operations against one-by-one application, whole models and checksums compared; 20,000 merges of what it writes through `lists()` | Five points were corrected (8.2). Since then no failure |
+| Client, server, undo, resync, journal (sections 2 and 3) | `t_xffuzz.c`, `make fuzz`, 35 minutes for each type on the host after the last repair | No failure is left: text 258,026 sessions with 22 million changes, records 393,172 with 34 million, Calc 757,787 with 65 million. Once in 300,000 sessions of Calc an edit left a part of an array without its array: a fault of the editor that 0.2.0 has, too, repaired |
 
 Argued on paper only:
 
-- Grid: the resync, and batches longer than three steps on each side.
 - The joining rule for suggested insertions in range moving, and `kind_of`.
 - Splitting a result at `TX_OP_MAX`.
 - The restart of 3.5, the merges of 8.3 and 8.4, packets.
@@ -1628,7 +1698,6 @@ Not tested: a query and the sheet that a link to a file adds (`calink.c`), and
 names that come back with an earlier version (`cahist.c`).
 
 Not settled here, and named where they come up: formula code of the Lite
-edition (1.6.4, question 12); void suggestions in undo (2.2); two users who
-define one new name (3.4); the ICD-10 messages for grants, notes, NAK,
+edition (1.6.4, question 12); the ICD-10 messages for grants, notes, NAK,
 STALE, named versions and a catch-up made by the map, which this design needs
 but does not lay out.

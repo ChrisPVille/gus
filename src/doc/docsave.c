@@ -1176,6 +1176,8 @@ int doc_save_as(Doc *d, const char *path)
 
     if (doc_busy)
         return GE_BUSY;
+    if (d->served)
+        return GE_PERM;
     if (path == NULL || *path == '\0')
         return GE_RANGE;
     if (strlen(path) >= sizeof d->path)

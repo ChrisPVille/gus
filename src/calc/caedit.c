@@ -68,7 +68,7 @@ int ca_end(CaEdit *e)
     mem_pfree(e->buf);
     e->buf = NULL;
     if (e->rc && e->done && e->doc)
-        (void)doc_undo(e->doc);
+        (void)doc_cancel(e->doc);
     return e->rc;
 }
 
