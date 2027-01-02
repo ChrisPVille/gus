@@ -514,3 +514,9 @@ A general rule, for what exists and for all that Phase 3 adds:
 - Found by transform step 10: after being away, a client's merged batch is based on the newest revision, so the server sees no conflict when it writes over a cell that a colleague had changed meanwhile and the server had acknowledged. The copies agree, but the colleague is not told ([phase3/transform.md](../phase3/transform.md) 8.4; `t_docsync marks 2 1 700137`).
 - Decided: a batch says from which revision the work in it really is, and the server sends the notes to those whose work it replaces ("B7 WAS OVERWRITTEN by bob"). A small addition to OP in the wire protocol. Nobody loses work without being told.
 - Also agreed the same day: the three measures that contain the server's load time after a crash (read the journal from the last saved point; save after 200 batches, not 1,000; replay in steps with a progress note).
+
+## The function helper opens later; the wording of dropped changes (owner, 2027-01-02)
+
+- **Calc's function helper opens later,** not at the first letter of a function: after a pause in typing, or on its key. Someone who types a formula he knows never loads its texts (19 KB on DOS, which drove out what Enter needs: 8 overlay loads for `=MAX(B2,B3)`). The texts stay whole.
+- **The message for changes the server did not keep** is "YOUR LAST 3 CHANGES WERE DROPPED: bob also edited content" (the owner's words; neither "taken back" nor "undone"). "B7 WAS OVERWRITTEN by bob (yours was: 1,250)" stands.
+- **The second UX review** ([UX-OBSERVATIONS-2.md](../UX-OBSERVATIONS-2.md)) gets the architect's recommendation on every entry for the owner to mark. UX2-159 (characters outside Windows-1252 vanish when typed) is hard within the platforms' limits and gets its options laid out.
