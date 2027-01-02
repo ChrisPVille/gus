@@ -312,9 +312,13 @@ void ca_range_set(FmRange *r, u8 sheet, u16 r0, u16 c0, u16 r1, u16 c1);
 int ca_range_same(const FmRange *a, const FmRange *b);
 
 /* ================= operations (caop.c) ================= */
-/* All are written in full: they have what was before and what is after, and
- * a bit that says which way they go (gc.md). */
+/* The program makes them in full: they have what was before and what is after,
+ * and a bit that says which way they go (gc.md). Those that come from another
+ * replica of the document are bare: they have only what is after, and
+ * DocType.complete adds what is before in this one (SY-9). CO_SHIFT and CO_PERM
+ * tell nothing about the contents: they are the same in both forms. */
 #define CO_REV 0x80             /* in the first byte: back */
+#define CO_BARE 0x40            /* only what is after; never with CO_REV */
 enum {
     CO_CELLS = 1,               /* contents and looks of cells */
     CO_SHIFT,                   /* rows or columns in or out */
@@ -355,6 +359,8 @@ typedef struct CaEdit {
     u8 done;                    /* operations applied: join the next */
     u8 nlooks;
     u8 force;                   /* protected cells, too */
+    u8 derived;                 /* what is applied now only follows from the
+                                 * change (DOC_DERIVED): flush before setting */
     u16 looks[CA_OPLOOKS];
     const u8 *data;             /* where the last cell's value begins */
     u32 lost;                   /* cells with something in them that a paste

@@ -18,7 +18,8 @@
  * O_LOOK), the look if O_LOOK, the value (4 bytes, 8 bytes, 1 or a text) and
  * the code: length (2), bytes. Formulas are without their state.
  *
- * With CO_REV "before" is what the operation makes. */
+ * With CO_REV "before" is what the operation makes. With CO_BARE there is no
+ * "before", and the looks are numbered without those of it. */
 #include "ca_int.h"
 #include "caop.h"
 #include "ca_rule.h"
@@ -802,11 +803,15 @@ static u16 mark_of(const u8 *op, u16 n)
     return op[0] & CO_REV ? (u16)(0U - h) : h;
 }
 
+static int apply_bare(CaBook *b, const u8 *op, u16 n);
+
 static int op_apply(void *model, const u8 *op, u16 n)
 {
     CaBook *b = model;
     int rc;
 
+    if (n > 0 && (op[0] & CO_BARE))
+        return apply_bare(b, op, n);
     if (!b->listens) {
         rc = change(b, op, n);
         b->quiet = 1;
@@ -889,11 +894,423 @@ void ca_op_heard(CaBook *b, const u8 *op, u16 n)
     b->away = 0;
 }
 
-/* Operations are made in full. */
+/* ---- bare operations ---- */
+
+void ca_raw_begin(CaRaw *r, const u8 *op, u16 n, u16 *look)
+{
+    r->op = op;
+    r->cols = (u8)((op[0] & ~(CO_REV | CO_BARE)) == CO_COLS);
+    r->at = (u16)(r->cols ? 2 : 4);
+    r->end = n;
+    r->look = look;
+    r->nlooks = 0;
+    r->bad = (u8)(n < r->at);
+}
+
+/* Passes over n bytes; returns where they are. */
+static u16 pass(CaRaw *r, u16 n)
+{
+    const u16 at = r->at;
+
+    if (r->bad || (u16)(r->end - at) < n) {
+        r->bad = 1;
+        return 0;                       /* there is at least a header */
+    }
+    r->at = (u16)(at + n);
+    return at;
+}
+
+int ca_raw_place(CaRaw *r, u32 *key)
+{
+    const u8 *p;
+
+    if (r->bad || r->at >= r->end)
+        return 0;
+    p = r->op + pass(r, (u16)(r->cols ? 1 : 3));
+    if (r->bad)
+        return 0;
+    *key = r->cols ? p[0] : ((u32)gus_get16(p) << 8) + p[2];
+    if (*key >= (u32)FM_ROWS << 8)
+        r->bad = 1;
+    return !r->bad;
+}
+
+void ca_raw_part(CaRaw *r, CaRawPart *c)
+{
+    u16 at;
+
+    memset(c, 0, sizeof *c);
+    c->tag = r->op[pass(r, 1)];
+    if (r->cols || (c->tag & O_LOOK)) {
+        c->look = r->op[pass(r, 1)];
+        if (c->look == 255) {
+            at = pass(r, 1);
+            (void)pass(r, r->op[at]);
+            if (r->nlooks == CA_OPLOOKS) {
+                r->bad = 1;
+                return;
+            }
+            r->look[r->nlooks++] = at;
+            c->look = r->nlooks;
+        }
+        if (c->look > r->nlooks)
+            r->bad = 1;
+    }
+    c->rest = r->at;
+    if (r->cols || r->bad)
+        return;
+    switch (c->tag & 7) {
+    case FMV_EMPTY:
+        break;
+    case FMV_INT:
+        (void)pass(r, 4);
+        break;
+    case FMV_NUM:
+        (void)pass(r, 8);
+        break;
+    case FMV_BOOL:
+    case FMV_ERR:
+        (void)pass(r, 1);
+        break;
+    case FMV_TEXT:
+        at = pass(r, 1);
+        (void)pass(r, r->op[at]);
+        break;
+    default:
+        r->bad = 1;
+    }
+    if (c->tag & CE_CODE) {
+        at = pass(r, 2);
+        c->clen = r->bad ? 0 : gus_get16(r->op + at);
+        (void)pass(r, c->clen);
+        if (c->clen == 0 || c->clen > FM_SRC_MAX)
+            r->bad = 1;
+    }
+    c->n = (u16)(r->at - c->rest);
+}
+
+u8 *ca_raw_key(const CaRaw *r, u32 key, u8 *p)
+{
+    if (!r->cols) {
+        gus_put16(p, (u16)(key >> 8));
+        p += 2;
+    }
+    *p++ = (u8)key;
+    return p;
+}
+
+u8 *ca_raw_put(const CaRaw *r, const CaRawPart *c, u8 *p, u8 *map)
+{
+    const u8 *s;
+
+    *p++ = c->tag;
+    if (r->cols || (c->tag & O_LOOK)) {
+        if (c->look == 0) {
+            *p++ = 0;
+        } else if (map[c->look]) {
+            *p++ = map[c->look];
+        } else {                        /* map[0] counts them */
+            map[c->look] = ++map[0];
+            *p++ = 255;
+            s = r->op + r->look[c->look - 1];
+            memcpy(p, s, (u16)(*s + 1));
+            p += *s + 1;
+        }
+    }
+    memcpy(p, r->op + c->rest, c->n);
+    return p + c->n;
+}
+
+/* One of the two forms from a full operation: cells and columns. */
+static int bare_raw(const u8 *op, u16 n, u8 *out, u16 *outlen)
+{
+    const int which = (op[0] & CO_REV) != 0;
+    u16 look[CA_OPLOOKS];
+    u8 map[CA_OPLOOKS + 1];
+    CaRaw r;
+    CaRawPart c[2];
+    u32 key;
+    u8 *p;
+
+    ca_raw_begin(&r, op, n, look);
+    if (r.bad)
+        return GE_FORMAT;
+    memset(map, 0, sizeof map);
+    memcpy(out, op, r.at);
+    p = out + r.at;
+    while (ca_raw_place(&r, &key)) {
+        ca_raw_part(&r, &c[0]);
+        ca_raw_part(&r, &c[1]);
+        if (r.bad)
+            break;
+        p = ca_raw_put(&r, &c[which], ca_raw_key(&r, key, p), map);
+    }
+    *outlen = (u16)(p - out);
+    return r.bad ? GE_FORMAT : GE_OK;
+}
+
+/* Passes over what an operation of the other kinds says of one time. */
+static void side_of(Rd *r, u8 kind)
+{
+    u16 n;
+
+    if (kind != CO_PROP) {
+        (void)take(r, 1);
+        (void)take_text(r, &n);
+        if (kind == CO_NAME)
+            (void)take(r, 7);
+    } else if ((n = take(r, 2)) != 0xFFFFU) {
+        (void)take(r, n);
+    }
+}
+
+/* r is where the two sides begin; returns the kind. */
+static u8 sides_begin(Rd *r, const u8 *op, u16 n)
+{
+    const u8 kind = (u8)(op[0] & ~(CO_REV | CO_BARE));
+    u16 k;
+
+    memset(r, 0, sizeof *r);
+    r->p = op;
+    r->end = op + n;
+    (void)take(r, (u16)(kind == CO_NAME ? 3 : 2));
+    if (kind == CO_PROP)
+        (void)take_text(r, &k);
+    return kind;
+}
+
+static int op_bare(const u8 *op, u16 n, u8 *out, u16 cap, u16 *outlen)
+{
+    const int rev = n > 0 && (op[0] & CO_REV);
+    const u8 *from, *mid;
+    Rd r;
+    u16 i, k, count;
+    u8 kind;
+    int rc;
+
+    if (n < 3 || n > cap)
+        return n < 3 ? GE_FORMAT : GE_TOOBIG;
+    if (op[0] & CO_BARE)
+        return GE_FORMAT;
+    kind = sides_begin(&r, op, n);
+    switch (kind) {
+    case CO_CELLS:
+    case CO_COLS:
+        rc = bare_raw(op, n, out, outlen);
+        out[0] = (u8)(kind | CO_BARE);
+        return rc;
+    case CO_SHIFT:
+        if (n != 8)
+            return GE_FORMAT;
+        memcpy(out, op, n);
+        out[3] = (u8)((op[3] != 0) != rev);
+        break;
+    case CO_PERM:
+        count = (u16)((n - 8) / 2);
+        if (n < 10 || (n & 1) || gus_get16(op + 6) != count)
+            return GE_FORMAT;
+        memcpy(out, op, n);
+        for (i = 0; rev && i < count; i++) {
+            k = gus_get16(op + 8 + 2 * i);
+            if (k >= count)
+                return GE_FORMAT;
+            gus_put16(out + 8 + 2 * k, i);
+        }
+        break;
+    case CO_SHEET:
+    case CO_NAME:
+    case CO_PROP:
+        from = r.p;
+        side_of(&r, kind);
+        mid = r.p;
+        side_of(&r, kind);
+        if (r.bad || r.p != r.end)
+            return GE_FORMAT;
+        k = (u16)(from - op);
+        memcpy(out, op, k);
+        if (!rev) {
+            n = (u16)(mid - op);
+            memcpy(out + k, from, (u16)(n - k));
+        } else {
+            n = (u16)(k + (r.end - mid));
+            memcpy(out + k, mid, (u16)(n - k));
+        }
+        kind |= CO_BARE;
+        break;
+    default:
+        return GE_FORMAT;
+    }
+    out[0] = kind;
+    *outlen = n;
+    return GE_OK;
+}
+
+/* A bare operation as it would have been made in this workbook: cells and
+ * columns. room has O_CELL_MAX bytes. */
+static int full_cells(CaBook *b, const u8 *op, u16 n, u8 *out, u16 cap,
+                      u16 *outlen, u8 *room)
+{
+    const int cols = op[0] == (CO_COLS | CO_BARE);
+    const u16 head = (u16)(cols ? 2 : 4);
+    CaSheet *s = ca_sheet(b, op[1]);
+    Rd r;
+    CaEdit e;                   /* for the numbers of the looks */
+    CaCell c;
+    CaCol col;
+    FmCell at;
+    u8 *q;
+    u16 k = head, size, where;
+    int i;
+
+    if (n < head || s == NULL)
+        return GE_FORMAT;
+    if (!cols && gus_get16(op + 2) != fm_code_version())
+        return GE_VERSION;
+    memset(&e, 0, sizeof e);
+    e.b = b;
+    cells_begin(&r, b, op, n);
+    r.p = op + head;
+    memcpy(out, op, head);
+    while (r.p < r.end) {
+        where = (u16)(r.p - op);
+        at.row = cols ? 0 : take(&r, 2);
+        at.col = (u8)take(&r, 1);
+        if (cols) {
+            col.width = (u8)take(&r, 1);
+            col.look = take_look(&r);
+        } else {
+            take_cell(&r, &c);
+        }
+        if (r.bad || at.row >= FM_ROWS)
+            return r.bad == 2 ? GE_NOMEM : GE_FORMAT;
+        size = (u16)(cols ? 1 : 3);
+        if (cap - k < size)
+            return GE_TOOBIG;
+        memcpy(out + k, op + where, size);
+        k = (u16)(k + size);
+        for (i = 0; i < 2; i++) {
+            if (i > 0 && cols)
+                ca_col_get(s, at.col, &col);
+            else if (i > 0)
+                (void)ca_st_read(&s->st, at.row, at.col, &c);
+            q = cols ? ca_op_col(&e, room, &col) : ca_op_cell(&e, room, &c);
+            if (q == NULL || q - room > cap - k)
+                return GE_TOOBIG;
+            memcpy(out + k, room, (u16)(q - room));
+            k = (u16)(k + (q - room));
+        }
+    }
+    *outlen = (u16)(k > head ? k : 0);  /* nothing is no operation */
+    return GE_OK;
+}
+
+/* The others: what is there now goes behind what comes. */
+static int full_other(CaBook *b, const u8 *op, u16 n, u8 *out, u16 cap,
+                      u16 *outlen)
+{
+    char key[32];
+    const CaSheet *s;
+    const CaName *t;
+    const char *v = "";
+    Rd r;
+    u8 *q = out + n;
+    const u8 kind = sides_begin(&r, op, n);
+    u16 len;
+
+    if (kind != CO_SHEET && kind != CO_NAME && kind != CO_PROP)
+        return GE_FORMAT;
+    side_of(&r, kind);
+    if (r.bad || r.p != r.end)
+        return GE_FORMAT;
+    if (kind == CO_PROP) {
+        r.p = op + 2;
+        take_str(&r, key, sizeof key);
+        v = ca_prop(b, op[1], key);
+        if (r.bad)
+            return GE_FORMAT;
+        if (key[0] == 0 && take(&r, 2) != 0xFFFFU)
+            v = NULL;                   /* one more: see ca_prop() */
+        len = (u16)(v != NULL ? strlen(v) : 0);
+    } else if (kind == CO_NAME) {
+        t = ca_name(b, gus_get16(op + 1));
+        if (t != NULL)
+            v = t->name;
+        len = (u16)strlen(v);
+    } else {
+        s = ca_sheet(b, op[1]);
+        if (s != NULL)
+            v = s->name;
+        len = (u16)strlen(v);
+    }
+    if (cap < n || (u16)(cap - n) < (u16)(len + 10))
+        return GE_TOOBIG;
+    memcpy(out, op, n);
+    if (kind == CO_PROP) {
+        gus_put16(q, v != NULL ? len : 0xFFFFU);
+        q += 2;
+        if (v != NULL)
+            memcpy(q, v, len);
+        q += len;
+    } else if (kind == CO_NAME) {
+        *q++ = (u8)(t != NULL && t->set);
+        q = put_text(q, v, len);
+        memset(q, 0, 7);
+        if (t != NULL) {
+            q[0] = t->r.sheet;
+            gus_put16(q + 1, t->r.r0);
+            q[3] = t->r.c0;
+            gus_put16(q + 4, t->r.r1);
+            q[6] = t->r.c1;
+        }
+        q += 7;
+    } else {
+        *q++ = (u8)(s != NULL ? ca_sheet_place(b, op[1]) : 255);
+        q = put_text(q, v, len);
+    }
+    *outlen = (u16)(q - out);
+    return GE_OK;
+}
+
+static int full_from(CaBook *b, const u8 *op, u16 n, u8 *out, u16 cap,
+                     u16 *outlen)
+{
+    const u8 kind = (u8)(op[0] & ~CO_BARE);
+    u8 *room;
+    int rc;
+
+    if (kind == CO_CELLS || kind == CO_COLS) {
+        room = mem_palloc(O_CELL_MAX);
+        rc = room == NULL ? GE_NOMEM
+            : full_cells(b, op, n, out, cap, outlen, room);
+        mem_pfree(room);
+    } else {
+        rc = full_other(b, op, n, out, cap, outlen);
+    }
+    if (rc == GE_OK)
+        out[0] = kind;
+    return rc;
+}
+
+static int apply_bare(CaBook *b, const u8 *op, u16 n)
+{
+    u8 *full = mem_palloc(DOC_OP_MAX);
+    u16 len;
+    int rc = GE_NOMEM;
+
+    if (full != NULL)
+        rc = full_from(b, op, n, full, DOC_OP_MAX, &len);
+    if (rc == GE_OK && len > 0)
+        rc = op_apply(b, full, len);
+    mem_pfree(full);
+    return rc;
+}
+
+/* What the program makes itself is full. */
 static int op_complete(void *model, const u8 *op, u16 n, u8 *out, u16 cap,
                        u16 *outlen)
 {
-    (void)model;
+    if (n > 0 && (op[0] & CO_BARE))
+        return full_from(model, op, n, out, cap, outlen);
     if (n > cap)
         return GE_TOOBIG;
     memcpy(out, op, n);
@@ -903,7 +1320,8 @@ static int op_complete(void *model, const u8 *op, u16 n, u8 *out, u16 cap,
 
 static int op_invert(const u8 *op, u16 n, u8 *out, u16 cap, u16 *outlen)
 {
-    int rc = op_complete(NULL, op, n, out, cap, outlen);
+    int rc = n > 0 && (op[0] & CO_BARE) ? GE_FORMAT
+        : op_complete(NULL, op, n, out, cap, outlen);
 
     if (rc == GE_OK)
         out[0] ^= CO_REV;
@@ -944,5 +1362,5 @@ static u32 op_get_rev(void *model)
 const DocType ca_doctype = {
     "calc", "gc", op_create, ca_gc_load, ca_gc_save, op_destroy,
     op_complete, op_apply, op_invert, op_set_rev, op_get_rev,
-    NULL, NULL, &ca_gc_steps
+    NULL, NULL, &ca_gc_steps, NULL, op_bare, NULL, 1
 };

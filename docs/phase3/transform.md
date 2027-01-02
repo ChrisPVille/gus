@@ -335,6 +335,18 @@ called **fix-ups** below.
    cell carries the formula's text instead, and this document's cost figures
    for Calc no longer hold.
 
+   Found (step 6): the code is the same bytes on the host, on DOS and on
+   CMMC-68, whatever the size of an int, the order of bytes or the FPU
+   (`t_code_bytes` in `tests/unit/t_calc_ops.c`) **within one edition**. The
+   Lite edition has another version of the code, because it has fewer
+   functions: the numbers of the second table of functions (`fmmore.c`) are
+   places in that table, so SUBTOTAL is 126 in Lite and 181 in Full, and a
+   function that Lite does not have is compiled as a name. By the rule above a
+   Lite client therefore opens every workbook of a Full server read-only.
+   Fixed numbers would cost a byte per function but change the version, and
+   then journals that Lite 0.2.0 left behind could not be read; so this is a
+   question to the owner (section 10, question 12).
+
 #### 1.6.3 Every pair
 
 `a` is the earlier, `b` the later. "Refuse" means the function returns
@@ -1204,6 +1216,7 @@ came for this document" and "the server got this batch".
 | 9 | Replicas may hold properties, and records without a sort, in different order, so two clients' saved files of one document can differ in the order of header lines or records | Accept, and have views of a shared record set always order by id where nothing else decides. Say so in `grf.md` |
 | 10 | Messages of section 4: the loser is told in the status line and the lost value is kept in a list of 32 | Accept; the wording is the owner's |
 | 11 | The server refuses to transform a batch that is more than 256 batches behind and makes the client merge instead | Accept. It keeps a server on a CMMC-68 from doing one slow client's work while four others wait. The number is a starting value |
+| 12 | The Lite edition compiles formulas to another version of the code than Full (1.6.2, point 4). With the rule of question 8 a Lite client can only read the workbooks of a Full server. Leave it so, or give the functions fixed numbers and both editions one version, with unknown functions evaluated as `#NAME?` in Lite? | Fixed numbers, before the first release with shared workbooks. One byte for each function of the second table, and journals that Lite 0.2.0 left unsaved after a crash are not replayed for workbooks (the saved file is read as ever). Otherwise DOS machines cannot take part in Calc |
 
 ### Owner's answers (2027-01-01)
 
@@ -1211,7 +1224,7 @@ came for this document" and "the server got this batch".
 - **Question 2, identifiers from grants: agreed.**
 - **No general compose (section 3.1): agreed**, though it departs from the wording of the specification.
 - **Question 3, the shorter undo while co-editing: agreed.**
-- Questions 4 to 11 are not answered yet. The recommendations stand until they are.
+- Questions 4 to 12 are not answered yet. The recommendations stand until they are.
 
 ---
 

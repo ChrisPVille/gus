@@ -43,7 +43,8 @@ static void apply(CaEdit *e)
     if (e->rc || e->n == 0)
         return;
     if (e->doc)
-        rc = doc_apply(e->doc, e->buf, e->n, e->done ? DOC_JOIN : 0);
+        rc = doc_apply(e->doc, e->buf, e->n, (e->done ? DOC_JOIN : 0) |
+                                            (e->derived ? DOC_DERIVED : 0));
     else
         rc = ca_doctype.apply(e->b, e->buf, e->n);
     if (rc)
@@ -346,10 +347,11 @@ static void learn_names(CaEdit *e)
     CaCell c;
     u16 len;
     u8 flags, i;
-    const u8 force = e->force;
+    const u8 force = e->force, derived = e->derived;
 
     ca_flush(e);
     e->force = 1;
+    e->derived = 1;
     for (i = 0; i < CA_SHEETS && !e->rc; i++) {
         whole(i, &all);
         start(&all, &at);
@@ -370,6 +372,7 @@ static void learn_names(CaEdit *e)
     }
     ca_flush(e);
     e->force = force;
+    e->derived = derived;
 }
 
 void ca_set_name(CaEdit *e, u16 id, const char *name, const FmRange *r)
@@ -546,7 +549,13 @@ void ca_format(CaEdit *e, const FmRange *r, const char *fmt, u8 mask, u8 bits)
     }
 }
 
-/* ---- rows, columns, sheets ---- */
+/* ---- rows, columns, sheets ----
+ * Much of what these do follows from the one thing the user wants: formulas that
+ * point elsewhere, names, charts, notes that move along. Those operations have
+ * old contents in a new place, so if somebody else changes the same thing at the
+ * same moment his change counts: e->derived. The names and the formulas that
+ * ca_move() changes are not among them: there is no operation that says
+ * that the cells have moved, from which a transform could find them again. */
 
 /* Changes all formulas and names as `a` says. With inv set only so far that
  * the operation to come can be taken back: a reference that a deletion cuts
@@ -675,7 +684,9 @@ static void shift(CaEdit *e, u8 sheet, int cols, int del, u16 at, u16 n)
     ca_flush(e);
     ca_shift_adjust(&a, sheet, cols, del, at, n);
     ca_shift_adjust(&inv, sheet, cols, !del, at, n);
+    e->derived = 1;
     adjust_all(e, &a, &inv, NULL, NULL);
+    e->derived = 0;
     if (e->rc)
         return;
     e->buf[0] = CO_SHIFT;
@@ -686,6 +697,7 @@ static void shift(CaEdit *e, u8 sheet, int cols, int del, u16 at, u16 n)
     gus_put16(e->buf + 6, n);
     e->n = 8;
     ca_flush(e);
+    e->derived = 1;
     adjust_names(e, &a);
     adjust_props(e, &a);
     ca_charts_adjust(e, &a);
@@ -693,6 +705,7 @@ static void shift(CaEdit *e, u8 sheet, int cols, int del, u16 at, u16 n)
     ca_tools_adjust(e, &a);
     if (!cols)
         ca_hide_shift(e, sheet, del, at, n);
+    e->derived = 0;
 }
 
 void ca_shift(CaEdit *e, u8 sheet, int cols, int del, u16 at, u16 n)
@@ -731,7 +744,9 @@ void ca_permute(CaEdit *e, const FmRange *r, const u16 *perm, u16 n)
         gus_put16(e->buf + 8 + 2 * i, perm[i]);
     e->n = (u16)(8 + 2 * n);
     ca_flush(e);
+    e->derived = 1;
     ca_notes_permute(e, r, perm, n);
+    e->derived = 0;
 }
 
 void ca_set_sheet(CaEdit *e, u8 id, const char *name, int place)
@@ -755,13 +770,16 @@ void ca_set_sheet(CaEdit *e, u8 id, const char *name, int place)
         ca_compile_all(e->b);
         whole(id, &r);
         ca_clear(e, &r, CA_CONTENT | CA_LOOKS_TOO);
+        ca_flush(e);
         memset(&a, 0, sizeof a);
         a.kind = FM_ADJ_DELSHEET;
         a.area.sheet = id;
+        e->derived = 1;
         adjust_all(e, &a, NULL, NULL, NULL);
         adjust_names(e, &a);
         ca_rules_adjust(e, &a);
         ca_tools_adjust(e, &a);
+        e->derived = 0;
         for (was = 0; was < FM_COLS; was++) {
             CaCol col;
 
@@ -789,8 +807,10 @@ void ca_set_sheet(CaEdit *e, u8 id, const char *name, int place)
     e->n = (u16)(p - e->buf);
     ca_flush(e);
     if (s && place >= 0) {
+        e->derived = 1;
         ca_rules_renamed(e, id, old);
         ca_tools_renamed(e, id, old);
+        e->derived = 0;
     }
 }
 
@@ -835,9 +855,11 @@ void ca_move(CaEdit *e, const FmRange *from, const FmCell *to)
     if (!e->rc && same) {
         adjust_all(e, &a, NULL, from, &dest);
         adjust_names(e, &a);
+        e->derived = 1;
         ca_charts_adjust(e, &a);
         ca_rules_adjust(e, &a);
         ca_tools_adjust(e, &a);
+        e->derived = 0;
     }
     start(from, &at);
     while (!e->rc && next(e->b, from, &at, CA_ANY, &flags)) {
@@ -881,5 +903,7 @@ void ca_move(CaEdit *e, const FmRange *from, const FmCell *to)
     }
     ca_st_free(&t);
     ca_flush(e);
+    e->derived = 1;
     ca_notes_move(e, from, to);
+    e->derived = 0;
 }
