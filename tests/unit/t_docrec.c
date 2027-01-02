@@ -2,6 +2,11 @@
  * tools. A crash is doc_abandon(): memory goes, files stay. */
 #include "t_doctoy.h"
 #include "t_child.h"
+#ifdef GUS_UNIX
+#include <signal.h>
+#include <sys/resource.h>
+#include <sys/time.h>
+#endif
 
 #define PAUSE 500
 
@@ -283,6 +288,53 @@ static void test_replay_failure(void)
     doc_discard(d);
     check_clean("r.ty");
 }
+
+#ifdef GUS_UNIX
+/* No file may get longer than that (0: as before): the system refuses it as a
+ * full disk does, on Linux in the middle of a write. */
+static void limit(u32 bytes)
+{
+    struct rlimit r;
+
+    getrlimit(RLIMIT_FSIZE, &r);
+    r.rlim_cur = bytes != 0 ? (rlim_t)bytes : r.rlim_max;
+    CHECK_EQ(setrlimit(RLIMIT_FSIZE, &r), 0);
+}
+
+/* The disk is full after the first of two entries. If the work is thrown away
+ * then, that one must not come back. */
+static void test_full_dropped(void)
+{
+    DocOpenInfo info;
+    u32 size;
+    Doc *d;
+
+    signal(SIGXFSZ, SIG_IGN);
+    make_doc("f.ty", "saved");
+    d = open_ok("f.ty", 0, NULL);
+    ins(d, 0, "x", 0);
+    CHECK_EQ(doc_save(d), GE_OK);
+    doc_close(d);
+    d = open_ok("f.ty", 0, NULL);
+    size = d->j.size;
+    limit(size + 25);
+    ins(d, 0, "y", 0);
+    ins(d, 0, "0123456789", 0);
+    CHECK(doc_flush(d) != GE_OK);
+    CHECK_EQ(d->j.size, size);
+#ifdef GUS_HOST         /* NetBSD writes nothing of what does not fit a limit */
+    CHECK_EQ(fsize(side("f.ty", 'j')), size + 25);
+#endif
+    doc_discard(d);
+    limit(0);
+    CHECK_EQ(fsize(side("f.ty", 'j')), size);
+    d = open_ok("f.ty", 0, &info);
+    CHECK(!info.recovered && !info.journal_dropped);
+    CHECK_STR(text(d), "xsaved");
+    doc_close(d);
+    check_clean("f.ty");
+}
+#endif
 
 /* ---- locks ---- */
 
@@ -1125,6 +1177,9 @@ int main(int argc, char **argv)
     GT_RUN(test_damage);
     GT_RUN(test_mismatch);
     GT_RUN(test_replay_failure);
+#ifdef GUS_UNIX
+    GT_RUN(test_full_dropped);
+#endif
     GT_RUN(test_locks);
     GT_RUN(test_lock_files);
     GT_RUN(test_killed_holder);

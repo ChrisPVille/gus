@@ -602,7 +602,8 @@ def _(w):
     before = [list(x) for x in w.state["doc"]]
     w.para("p", D.paragraph(40))
     s.settle(2.0)
-    s.type("This was typed just before the light went out")
+    typed = "This was typed just before the light went out"
+    s.type(typed)
     w.cut()
     s = w.s
     w.first()
@@ -611,8 +612,10 @@ def _(w):
     s.settle(1.0)
     text = " ".join(s.text().split())
     need(D.paragraph(40)[:9] in text, "the paragraph typed two seconds before the failure is lost:\n%s" % s.screen)
-    m = re.search(r"This was typed[ a-z]*", re.sub(r"[^\w ]+", " ", s.text()))
-    tail = m.group(0).strip() if m else ""
+    # As much of it as there is, whatever stands behind it on the screen (the v of the scroll bar).
+    text = " ".join(re.sub(r"[^\w ]+", " ", s.text()).split())
+    tail = next((typed[:n] for n in range(len(typed), 0, -1) if typed[:n] in text), "").strip()
+    tail = tail if len(tail) >= len("This was typed") else ""
     w.note("day %d: of 45 characters typed at the moment of the failure %d were there again" % (w.day, len(tail)))
     s.key("Ctrl+Z")
     s.settle()
