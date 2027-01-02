@@ -466,3 +466,22 @@ The journal written in place was built and passed every test and gate, and is no
 - The owner agreed: the form of the journal does not change now. Two fixes found on the way go in: discarded work that could come back after a full disk, and a gate script that misread the screen.
 - The work is kept on the branch `parked/journal-in-place` (local, not on origin) (commits f8d4668, ed315a4), to be taken up if the server proves to be limited by syncs of its journals.
 - The effort for four users typing goes to the background work of Write, where the measurements point.
+
+## Securing the link: what is planned (owner, 2027-01-01)
+
+- The CMMC-68 is planned to take a secure element (an integrated circuit that keeps keys and can do a key exchange very quickly). Without one the exchange falls back to software.
+- The owner's view: the only workable scheme is one key exchange when a machine begins to talk to the server, and after that the most efficient algorithm there is between the machines. A secure element is too slow to pass traffic through, and even AES-CMAC may be too heavy in software on these machines.
+- So Phase 3 plans experiments on how to secure the traffic without ruining the response, for when securing it makes sense, and so that alternatives can be looked into if the first choice fails. The experiments are step 5a of [phase3.md](../phase3.md).
+- Until they are done and the owner has decided, what stands is: login by challenge and response always; cipher None.
+- This changes what the specification excludes ("public-key handshakes are expected to be too slow on a 68010 and are excluded unless Phase 0 measures otherwise"): with a secure element the handshake is not done by the 68010.
+
+## Progress for anything that can take long (owner, 2027-01-02)
+
+A general rule, for what exists and for all that Phase 3 adds:
+
+- Any operation that can take significant time shows its progress: joining a shared document, catching up with a long list of colleagues' changes, a resync after a refusal, a merge after being away, a packet, the first copy of a document from the server, and opening files.
+- The price is not paid always: the box comes only once the operation has run long. The owner's measure is about 3 seconds. (The box built in Phase 2A, `tui_progress_begin()`, comes after 0.3 s if the rest will take more than a second, and is painted at most four times a second. It is kept until the owner says to move it to 3 seconds; it satisfies the rule.)
+- The progress need not be linear, and it may go back: a rough estimate that keeps the user informed is enough. Where the amount of work is not known (a catch-up whose length the server has not said yet), a count of what is done or a moving mark serves.
+- Esc stops what can be stopped, as now. What cannot be stopped safely (applying a batch halfway) says so by not offering it.
+- Each Phase 3 step that adds such an operation adds its progress with it, and a test that the box comes when the operation is made slow.
+
