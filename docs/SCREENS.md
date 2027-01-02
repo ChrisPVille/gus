@@ -1,4 +1,4 @@
-# Screens of GUS 0.2.0-alpha2
+# Screens of GUS 0.3.0-dev
 
 Made by `make shots` (tools/release/shots.py); do not edit. Each picture is what the program
 sent to a terminal, taken from a running session of the build for the host with the documents
