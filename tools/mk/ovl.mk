@@ -26,7 +26,7 @@ GRMODS := $(patsubst src/res/%.grc,gr_%,$(GRCS))
 GRSMALL := gr_acc_m gr_man_m gr_xcalc_m gr_find_m gr_export_m gr_link_m gr_pack_m gr_keymaps_m \
 	gr_func_m gr_deskx_m gr_writex_m
 OVL := \
-	os_dos+os_ser_dos os_prn_dos os_lfn_dos \
+	os_dos+os_ser_dos+os_net_dos os_prn_dos os_lfn_dos \
 	appmain+appset+appfile+apprec+appremind+appmod+appaccmd+dkmain+scr_core_h+scr_pc_h+tui_loop_h+tui_cmd_h+gusmem_h \
 	edview_h+edcmd_h+edtext_h+edpaint_h+edmove_h+edrows_h+edtag txop_h+txstore_h \
 	tui_win+tui_keys+tui_menu tui_stat_h+appstate+edstat tui_macro \
