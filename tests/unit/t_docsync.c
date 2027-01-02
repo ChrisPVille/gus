@@ -5,7 +5,9 @@
  * everybody writes what can be found again: whatever is missing at the end its
  * owner has been told of.
  *
- * t_docsync marks <type: 0 to 2> <sessions> <first seed>: more of the last ones. */
+ * t_docsync marks <type: 0 to 2> <sessions> <first seed>: more of the last ones.
+ * For Calc about one in some thousand fails: cells that the server had already, and
+ * that a colleague's merge wrote over (transform.md, 8.4, not built). */
 #include <stdlib.h>
 #include "t_xftype.h"
 
@@ -594,6 +596,32 @@ static void t_formula(void)
     xf_close();
 }
 
+/* He gets the document anew, and the server knows batches of his: the journal that
+ * begins then has to say so, or a crash before the next one looks like one that was
+ * lost. So it is after a merge, too. */
+static void t_anew(void)
+{
+    int i;
+
+    open_two(&plain);
+    put(0, 0, "a");
+    settle("a");
+    xf_anew(0);
+    CHECK_EQ(doc_link(xf_c[0].d)->seq, 1);
+    for (i = 0; i < 2; i++) {
+        xf_break(0);
+        put(0, 0, "b");
+        put(0, 0, "c");
+        xf_crash(0, journal(0));
+        CHECK_EQ(doc_link(xf_c[0].d)->seq, 1 + i);
+        put(0, 0, "d");
+        settle(i ? "dcbdcba" : "dcba");
+        CHECK_EQ(xf_c[0].missed, 0);
+        CHECK_EQ(xf_c[0].steps, 3);
+    }
+    xf_close();
+}
+
 static void name_it(int c, const char *name)
 {
     FmRange r;
@@ -980,7 +1008,7 @@ static void mk_count(void)
         /* What an earlier merge has made short counts as one step if it is lost later
          * (transform.md, 8.3): he is told then, but of too few. */
         k = &xf_c[c];
-        most = k->missed;
+        most = k->missed + k->told[DOC_L_NOTE];
         if (most > 0 && mk_type == 0 && k->before >= 16)
             most += k->before;
         if (missing[c] > most && k->told[DOC_L_STALE] == 0) {
@@ -1093,6 +1121,7 @@ int main(int argc, char **argv)
     GT_RUN(t_void);
     GT_RUN(t_undone);
     GT_RUN(t_formula);
+    GT_RUN(t_anew);
     GT_RUN(t_name);
     GT_RUN(t_together);
     GT_RUN(t_ask);

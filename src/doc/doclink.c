@@ -261,7 +261,7 @@ static void settled(Doc *d)
         return;
     l->most = l->most_ops = 0;
     l->away = 0;
-    if (put_entry(d, JRS_CLEAN, 1, l->srv_rev, 0) == GE_OK)
+    if (put_entry(d, JRS_CLEAN, 2, l->srv_rev, l->seq) == GE_OK)
         clean_now(d);
 }
 
@@ -307,7 +307,7 @@ int doc_link_open(Doc *d, const DocHost *host, void *ctx, u32 rev, u32 seq)
 
     if (rc != GE_OK)
         return rc;
-    rc = put_entry(d, JRS_CLEAN, 1, rev, 0);
+    rc = put_entry(d, JRS_CLEAN, 2, rev, seq);
     if (rc == GE_OK) {
         clean_now(d);
     } else {

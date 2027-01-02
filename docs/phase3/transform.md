@@ -1810,6 +1810,14 @@ The user is asked with the count: "12 changes of yours on sheet Costs cannot be 
 with what others have changed meanwhile. Keep your version as COSTS-1.gc, or drop them?"
 Enter keeps the copy; Esc puts the merge off. In both other cases the rest of his work goes in.
 
+**Not built: a note to who was there first.** What a merge sends is based on the newest revision,
+so for the server nothing is at the same moment. If it writes over a cell that a colleague had
+changed meanwhile, and that the server had acknowledged, who merges is told how many of his meet
+the others' (`DocTold.both`), but the colleague gets no note. Seen with `t_docsync marks 2 1 700137`: columns
+that one put in while away moved 14 cells of another to where he had written himself. For
+that OP would have to say from which revision the work is, and the server to look for what has
+been written over since then.
+
 ### 8.5 Memory of a merge
 
 | What | DOS | Remark |

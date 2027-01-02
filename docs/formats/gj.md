@@ -215,7 +215,7 @@ varints:
 | 1 | rev | revision | The OP entries that follow, up to the next SERVER entry or to an OP without REMOTE, are this revision of the server as it was applied here |
 | 2 | ack | batch, revision | The server has taken the batch of this client as this revision |
 | 3 | sent | batch, back | All own OP entries so far, if not sent before, go to the server as this batch. With `back` only those that lie more than `back` bytes before this entry: there was more than goes into memory |
-| 4 | clean | revision | The document as of here is exactly this revision of the server: nothing of its own is unacknowledged |
+| 4 | clean | revision, batch | The document as of here is exactly this revision of the server: nothing of its own is unacknowledged. `batch`: the last one of this client that the server has taken; it can be left out if it is not higher than that of the last 3 |
 | 5 | detached | how | The line to the server was lost. `how` is left out, or 1: what follows is after a new start of the program; 2: the document is not to go on with the server |
 | 6 | back | revision | The OP entries that follow, up to the next SERVER entry, take back what came after the last clean point, because the server has refused a batch. In the journal of a server: take back a batch that could not be applied whole |
 | 7 | batch | client, batch, revision | In the journal of a server only, behind the OP entries of a revision: it is complete, and was this batch of this client |

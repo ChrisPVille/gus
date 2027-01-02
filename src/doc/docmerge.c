@@ -53,6 +53,7 @@ typedef struct DocMerge {
     /* The journal. */
     u32 at, end;                /* read up to here; its end */
     u32 last;                   /* the last revision that is in it */
+    u32 seq;                    /* the last batch of ours that the server has */
     u32 tail;                   /* only our own operations from here on, */
     u16 tail_ops;               /* so many */
     u16 tail_steps;             /* and so many steps */
@@ -131,6 +132,7 @@ int doc_since(Doc *d, DocSince *s)
             s->ops = s->lost = 0;
             s->at = e.end;
             s->rev = s->srv = a;
+            s->seq = GUS_MAX(s->seq, b);
             break;
         case JRS_REV:
             s->srv = a;
@@ -1370,7 +1372,7 @@ static int join(Doc *d, DocMerge *m)
         item_free(&c);
     }
     if (rc == GE_OK)
-        rc = entry(d, JRS_CLEAN, 1, m->rev, 0);
+        rc = entry(d, JRS_CLEAN, 2, m->rev, m->seq);
     l->clean_off = l->rest_off = doc_journal_end(d);
     l->clean_rev = l->srv_rev = m->rev;
     if (rc == GE_OK)
@@ -1478,6 +1480,7 @@ static void finish(Doc *d, u32 seq)
     int rc, whole = 0, missed, down, packed_gone;
 
     m->running = 1;
+    m->seq = GUS_MAX(l->seq, seq);
     d->brk = 1;
     rc = look(d, m, seq);
     if (rc == GE_TOOBIG || rc == GE_RANGE || rc == GE_FORMAT) {
@@ -1528,7 +1531,7 @@ static void finish(Doc *d, u32 seq)
         t.name = m->copy;
     doc_ops_free(&l->undo);
     doc_ops_free(&l->redo);
-    l->seq = GUS_MAX(l->seq, seq);
+    l->seq = m->seq;
     l->state = DOC_S_SYNCED;
     d->brk = 1;
     doc_lose_saved(d);

@@ -33,7 +33,9 @@
 #define JRS_SENT 3          /* seq: what we did since the last 2, 3, 4 is sent as
                              * that; seq back: only what is more than `back` bytes
                              * before this entry */
-#define JRS_CLEAN 4         /* rev: the state here is exactly revision rev */
+#define JRS_CLEAN 4         /* rev, seq: the state here is exactly revision rev;
+                             * seq: the last batch of ours that the server has.
+                             * Left out: no later one than the last 3 says */
 #define JRS_DETACHED 5      /* or 1: and what follows is after a new start; or 2:
                              * it is not to go on with the server */
 #define JRS_BACK 6          /* rev: the operations up to the next SERVER entry
