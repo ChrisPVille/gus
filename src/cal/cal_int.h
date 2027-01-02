@@ -304,6 +304,12 @@ void cl_gather_free(ClGather *g);
 u16 cl_day_count(const ClGather *g, int off);
 /* Item i of a day, CL_NONE beyond the last. */
 u16 cl_day_item(const ClGather *g, int off, int i);
+/* How much of a day is taken by events with a time: a level from 0 (nothing)
+ * to 2 (an hour and a half or more) for each two hours from 8:00 to 20:00. What
+ * is earlier counts into the first one, what is later into the last. Returns
+ * 0 if there is none. */
+#define CL_STRIP 6
+int cl_strip(const ClGather *g, int off, u8 *level);
 
 /* ================= the window ================= */
 
@@ -413,6 +419,9 @@ void cl_cell(const ClWin *w, int off, int *x, int *y, int *cw, int *ch);
 /* Day and number of the event at a place, -1: none there. */
 int cl_hit(const ClWin *w, int x, int y, int *pick);
 int cl_weeks(const ClWin *w);
+/* 1 if a day of the month, a cell of ch lines, has the strip and says how much
+ * there is in it: the screen is small. */
+int cl_brief(int ch);
 
 /* ---- clcmd.c ---- */
 int cl_command(ClWin *w, u16 cmd, const TuiArg *arg);

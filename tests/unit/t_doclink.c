@@ -5,6 +5,9 @@
 #include "gustext.h"
 #include "gusedit.h"
 #include "t_xf.h"
+#ifndef GUS_DOS
+#include "docserv.c"                  /* looks into it; on DOS t_xf.h has it */
+#endif
 
 static u8 op[DOC_OP_MAX];
 
@@ -318,6 +321,211 @@ static void t_behind(void)
     settle("xa");
     CHECK_EQ(xf_c[0].told[DOC_L_STALE], 0);
     xf_close();
+}
+
+/* All that a client gets who has seen nothing; the operations only. */
+static u32 behind(int c)
+{
+    DocMsg m;
+    XfMail *q;
+    u32 crc = 0;
+
+    memset(&m, 0, sizeof m);
+    m.kind = DOC_M_CATCHUP;
+    m.who = "";
+    CHECK_EQ(doc_srv_msg(xf_s, xf_c[c].no, &m), GE_OK);
+    while (xf_c[c].in != NULL) {
+        q = xf_take(&xf_c[c].in);
+        if (q->m.kind == DOC_M_REMOTE && q->m.ops.len > 0) {
+            crc = gus_crc32(crc, (const u8 *)mem_lock(q->m.ops.h),
+                            q->m.ops.len);
+            mem_unlock(q->m.ops.h);
+        }
+        xf_drop(q);
+    }
+    return crc;
+}
+
+/* What the server has in its memory is what is in the journal, also when the
+ * oldest was cut from it many times; and that is not done with every batch. */
+static void t_memory(void)
+{
+    u32 crc, cut = 0;
+    int i, cuts = 0;
+    char s[24];
+
+    start(2);
+    doc_srv_limit(xf_s, DOC_SRV_BACK, 400);
+    for (i = 0; i < 200; i++) {
+        memset(s, 'a' + i % 26, sizeof s);
+        s[1 + i * 7 % 20] = '\0';
+        CHECK_EQ(put(0, (u32)i, s, 0), GE_OK);
+        xf_send(0);
+        server();
+        client(0);
+        client(1);
+        cuts += xf_s->cut != cut;
+        cut = xf_s->cut;
+        CHECK(xf_s->mem.len <= 500);
+        CHECK(xf_s->in_mem > 10 || i < 20);
+    }
+    CHECK(cuts > 5 && cuts < 50);
+    crc = behind(1);
+    i = (int)xf_s->in_mem;
+    xf_s->in_mem = 0;                   /* all of it from the journal */
+    CHECK_EQ(behind(1), crc);
+    xf_s->in_mem = (u32)i;
+    /* A batch that is longer than the memory. */
+    memset(op + 3000, 'z', 500);
+    op[3500] = '\0';
+    CHECK_EQ(put(0, 0, (const char *)op + 3000, 0), GE_OK);
+    xf_send(0);
+    server();
+    client(0);
+    CHECK_EQ(xf_s->in_mem, 0);
+    CHECK_EQ(put(1, 0, "b", 0), GE_OK); /* has not seen it */
+    xf_send(1);
+    server();
+    CHECK_EQ(xf_s->in_mem, 1);
+    xf_quiet();
+    xf_same();
+    xf_close();
+}
+
+/* The server reads once who is in the journal; who comes back has his number,
+ * a new one gets the next. */
+static void t_authors(void)
+{
+    u32 who[3];
+    int i;
+
+    start(3);
+    for (i = 0; i < 3; i++) {
+        CHECK_EQ(put(i, 0, "x", 0), GE_OK);
+        xf_send(i);
+        server();
+        who[i] = xf_s->client[xf_c[i].no].who;
+        CHECK(who[i] != 0);
+        CHECK(i == 0 || who[i] == who[i - 1] + 1);
+    }
+    CHECK_EQ(xf_s->authors.n, xf_s->next_author - 1);
+    /* As after doc_srv_join() for someone who was there before. */
+    xf_s->client[xf_c[1].no].who = 0;
+    CHECK_EQ(put(1, 0, "y", 0), GE_OK);
+    xf_quiet();
+    CHECK_EQ(xf_s->client[xf_c[1].no].who, who[1]);
+    /* And as in a server that was started again. */
+    doc_ops_free(&xf_s->authors);
+    xf_s->next_author = 0;
+    xf_s->client[xf_c[2].no].who = 0;
+    CHECK_EQ(put(2, 0, "z", 0), GE_OK);
+    xf_quiet();
+    CHECK_EQ(xf_s->client[xf_c[2].no].who, who[2]);
+    CHECK_EQ(xf_s->next_author, who[2] + 1);
+    xf_same();
+    xf_close();
+}
+
+/* Client c gives the first paragraph a style of his own; what the others get. */
+static void style(int c, const char *name, int known)
+{
+    const int id = tx_style_id((TxDoc *)doc_model(doc(c)), name, 1);
+    DocMsg m;
+
+    CHECK(id >= TXS_USER);
+    CHECK_EQ(doc_apply(doc(c), op, tx_op_pattr(op, sizeof op, 0, 1, TXP_STYLE,
+                                               (u16)id), 0), GE_OK);
+    xf_send(c);
+    if (!known) {                       /* the same, but without its name */
+        memset(&m, 0, sizeof m);
+        m.kind = DOC_M_OP;
+        m.who = "";
+        m.rev = doc_link(doc(c))->srv_rev;
+        m.seq = 99;
+        m.ops = doc_link(doc(c))->fly;
+        CHECK_EQ(doc_srv_msg(xf_s, xf_c[1 - c].no, &m), GE_OK);
+        CHECK(xf_c[1 - c].in != NULL && xf_c[1 - c].in->m.kind == DOC_M_NAK);
+        xf_drop(xf_take(&xf_c[1 - c].in));
+    }
+    server();
+    CHECK(xf_c[1 - c].in != NULL);
+    if (xf_c[1 - c].in != NULL) {
+        CHECK_EQ(xf_c[1 - c].in->m.kind, DOC_M_REMOTE);
+        CHECK_EQ(xf_c[1 - c].in->m.names.n, 1);
+    }
+    client(0);
+    client(1);
+}
+
+/* The server's table of styles is empty again after each batch: a batch names
+ * what is in it and no more, and a number without a name is refused. */
+static void t_styles(void)
+{
+    start(2);
+    style(0, "one", 1);
+    style(0, "two", 1);
+    style(0, "one", 0);
+    style(1, "three", 1);
+    xf_quiet();
+    xf_same();
+    xf_close();
+}
+
+static int clashes;
+
+static int count_clash(void *m, const u8 *o, u16 n)
+{
+    clashes++;
+    return ed_doctype_write.co->clash(m, o, n);
+}
+
+/* A deletion gets the range of a comment that it did not know of: what looks at
+ * ranges is called for it, and for a letter it is not. */
+static void t_looked(void)
+{
+    DocCo co;
+    DocType type;
+    XfType was;
+    TxComment c;
+    TxDoc *d;
+
+    co = *ed_doctype_write.co;
+    co.clash = count_clash;
+    type = ed_doctype_write;
+    type.co = &co;
+    was = plain;
+    was.type = &type;
+    xf = &was;
+    xf_strict = 1;
+    CHECK(xf_open(2));
+    CHECK_EQ(put(0, 0, "some words", 0), GE_OK);
+    xf_quiet();
+    clashes = 0;
+    d = (TxDoc *)doc_model(doc(1));
+    CHECK_EQ(tx_cmt_grant(d, 100, 32), GE_OK);
+    memset(&c, 0, sizeof c);
+    c.id = tx_cmt_new_id(d);
+    c.author = "bob";
+    c.text = "why";
+    c.from = 2;
+    c.to = 8;
+    CHECK_EQ(doc_apply(doc(1), op, tx_op_cmt(op, sizeof op, &c), 0), GE_OK);
+    CHECK_EQ(put(0, 0, "x", 0), GE_OK);
+    xf_send(0);
+    server();
+    CHECK_EQ(clashes, 0);
+    client(0);
+    CHECK_EQ(del(0, 2, 4, 0), GE_OK);
+    xf_send(1);
+    server();
+    clashes = 0;
+    xf_send(0);
+    server();
+    CHECK(clashes > 0);
+    xf_quiet();
+    xf_same();
+    xf_close();
+    xf = &plain;
 }
 
 /* The checksum finds what nothing else would. */
@@ -750,6 +958,10 @@ int main(void)
     GT_RUN(t_breaks);
     GT_RUN(t_twice);
     GT_RUN(t_behind);
+    GT_RUN(t_memory);
+    GT_RUN(t_authors);
+    GT_RUN(t_styles);
+    GT_RUN(t_looked);
     GT_RUN(t_check);
     GT_RUN(t_full);
     GT_RUN(t_alone);

@@ -106,25 +106,40 @@ int jr_append(Journal *j, int kind, int flags, u32 rev, u32 time, u32 author,
               const u8 *data, u16 n)
 {
     u8 head[HEAD_MAX], tail[2];
-    u8 *p = head + 2;
+    u8 *p, *at;
     u32 start;
     u16 crc, hn;
+    /* All but the long ones are made where they go. */
+    const int here = n <= JR_BUF - HEAD_MAX - 2;
     int rc;
 
+    if (here && (u16)(j->len + HEAD_MAX + n + 2) > JR_BUF) {
+        rc = jr_write(j);
+        if (rc != GE_OK)
+            return rc;
+    }
+    at = here ? j->buf + j->len : head;
+    p = at + 2;
     *p++ = (u8)kind;
     *p++ = (u8)flags;
     p += gus_vput(p, rev);
     p += gus_vput(p, time);
     p += gus_vput(p, author);
-    hn = (u16)(p - head);
-    gus_put16(head, (u16)(hn - 2 + n));
+    hn = (u16)(p - at);
+    gus_put16(at, (u16)(hn - 2 + n));
+    if (here) {
+        memcpy(p, data, n);
+        gus_put16(p + n, gus_crc16(0xFFFF, at + 2, (u16)(hn - 2 + n)));
+        j->len = (u16)(j->len + hn + n + 2);
+        j->fresh = 1;
+        return GE_OK;
+    }
     crc = gus_crc16(0xFFFF, head + 2, (u16)(hn - 2));
     gus_put16(tail, gus_crc16(crc, data, n));
-    if (hn + 2U + n > (u16)(JR_BUF - j->len)) {
-        rc = jr_write(j);
-        if (rc != GE_OK)
-            return rc;
-    }
+    rc = jr_write(j);
+    if (rc != GE_OK)
+        return rc;
+    j->fresh = 1;
     start = j->size;
     rc = put_bytes(j, head, hn);
     if (rc == GE_OK)
@@ -136,7 +151,6 @@ int jr_append(Journal *j, int kind, int flags, u32 rev, u32 time, u32 author,
         j->size = start;
         j->len = 0;
     }
-    j->fresh = 1;
     return rc;
 }
 
@@ -450,12 +464,12 @@ int jr_skim(JrReader *jr, JrEntry *e)
     const u8 *p = r->data + r->pos;
     u16 have = (u16)(r->len - r->pos), len;
 
-    if (have > 4 && p[2] == JR_OP) {
+    if (have > 4 && (p[2] == JR_OP || p[2] == JR_SERVER)) {
         len = gus_get16(p);
         e->off = jr->base + io_rd_tell(r);
         e->end = e->off + len + 4;
         if (len >= BODY_MIN && len <= have - 4 && e->end <= jr->limit) {
-            e->kind = JR_OP;
+            e->kind = p[2];
             r->pos = (u16)(r->pos + len + 4);
             return GE_OK;
         }

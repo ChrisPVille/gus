@@ -32,7 +32,17 @@ Cal keeps your appointments. Your own calendar is the file cal.grf in the direct
   Ctrl+S       Esc -       save
   Ctrl+W       Ctrl+W      close the window
 
-The month shows the beginning of each event; +2 behind the number of a day means that two more did not fit. A * marks today. Two dots before a title mean that the event began on an earlier day.
+The month shows the beginning of each event. A * marks today. Two dots before a title mean that the event began on an earlier day.
+
+On a screen smaller than 120 columns by 40 lines the month says how full each day is. Six signs behind the number of a day stand for two hours each, from 8:00 to 20:00:
+
+  .            free
+  :            partly taken
+  #            an hour and a half or more is taken
+
+Terminals with colours and PCs show a grey and a solid block for the last two. What is earlier than 8:00 counts into the first sign, and what is later than 20:00 into the last. Events that last all day do not count, and a day with no others has no signs. If a day has more events than lines, it says how many there are: one line for those that last all day, such as 2 all day, and the rest for the others, such as 5 timed. If all are of one kind, the first one is shown and how many more there are: +4 timed. Enter shows them all.
+
+On a larger screen +2 behind the number of a day means that two more did not fit.
 
 The agenda lists the events of six weeks. In the day view Enter on an hour without an event begins one there.
 

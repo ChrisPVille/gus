@@ -1449,13 +1449,14 @@ static int perform(Doc *d, const u8 *op, u16 n, int spare, int jflags,
 /* The long operation in doc_opfull is about to be performed: sees to it that its
  * inverse has room in doc_opbuf. If the journal cannot be written the operation
  * has to be taken back, and memory may be as full as the disk. GE_NOMEM:
- * it must not be performed. */
+ * it must not be performed. The inverse is made only if there is no room for the
+ * longest there is: that takes as long as the operation itself. */
 static int back_ready(const Doc *d, u16 n)
 {
     u8 *back;
     u16 len;
 
-    return d->j.f >= 0 &&
+    return d->j.f >= 0 && doc_op_grow() != GE_OK &&
            doc_invert(d, doc_opfull, n, IN_OP, &back, &len) == GE_NOMEM
                ? GE_NOMEM : GE_OK;
 }

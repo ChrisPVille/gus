@@ -56,7 +56,7 @@ mkdir -p "$B/run" && R=$(mktemp -d "$B/run/results.XXXXXX") || exit 2
 trap 'rm -rf "$R"' EXIT
 trap 'exit 130' INT TERM
 # The longest, 10 to 30 s, begin first, so that none is left alone at the end.
-LONG="t_desk_files t_calc_ui t_calc_rui t_tui_loop t_notes t_wr_find t_wr_struc t_cards t_wr_note t_show t_plan_ui t_docpow t_desk_pack t_wr"
+LONG="t_lkser t_desk_files t_calc_ui t_calc_rui t_tui_loop t_notes t_wr_find t_wr_struc t_cards t_wr_note t_show t_plan_ui t_docpow t_desk_pack t_wr"
 first() {
 	for t in "$@"; do
 		case " $LONG " in *" $t "*) echo "0 $t" ;; *) echo "1 $t" ;; esac

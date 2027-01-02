@@ -392,8 +392,9 @@ static int has_events(const ClWin *w, int y)
         off = (y - y0) / ch * 7;
         end = GUS_MIN(end, off + 7);
         line = (y - y0) % ch;
-        line = line ? line : ch;        /* the first has the number of those
+        if (line == 0)                  /* the strip, or the number of those
                                          * that there is no room for */
+            line = cl_brief(ch) ? 1 : ch;
     }
     for (; off < end; off++)
         if (cl_day_item(&w->g, off, line - 1) != CL_NONE)

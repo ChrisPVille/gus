@@ -165,8 +165,8 @@ int jr_next(JrReader *jr, JrEntry *e);
 /* The same, but an operation that is too long for doc_opbuf comes without its
  * data (n is 0): it needs no memory. */
 int jr_brief(JrReader *jr, JrEntry *e);
-/* As jr_brief, but takes the CRC of an OP for granted, and gives only its kind
- * and place. For counting: quick. */
+/* As jr_brief, but takes the CRC of an OP or SERVER entry for granted, and gives
+ * only its kind and place. For counting: quick. */
 int jr_skim(JrReader *jr, JrEntry *e);
 
 /* Finds the next SNAPSHOT of the present state at or after offset *off: where

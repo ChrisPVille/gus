@@ -123,6 +123,8 @@ typedef struct DocXf {
     u8 *work;
     u16 room;               /* the bytes of work: 2 * (an + bn) + 512, but at
                              * most 2 * DOC_OP_MAX */
+    u8 only_b;              /* nobody wants what a becomes: it need not be made,
+                             * and may be emitted all the same */
 } DocXf;
 
 #define DOC_XF_A 0
@@ -205,7 +207,13 @@ typedef struct DocCo {
     void (*about)(void *model, const u8 *op, u16 n, char *buf, u16 size);
     /* The identifiers that a full operation has made are in no grant any more. */
     void (*used)(void *model, const u8 *op, u16 n);
+    /* Server: looks an operation through once, so that the functions above are
+     * called only where they have something to do: DOC_LOOK_*, or GE_FORMAT, also
+     * for one that is not bare. NULL: nothing is known. */
+    int (*look)(const u8 *op, u16 n);
 } DocCo;
+#define DOC_LOOK_WORDS 1    /* words() */
+#define DOC_LOOK_MODEL 2    /* whole() and clash() */
 
 /* ---- document types ---- */
 typedef struct DocType {
