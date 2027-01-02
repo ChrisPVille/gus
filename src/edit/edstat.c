@@ -121,6 +121,7 @@ void ed_stat_show(EdView *v, const EdStat *s)
     }
     gus_fmt(buf + at, (u16)(sizeof buf - at), tui_str(STR_ED_FIELDS), para,
             line, col, s->no_page ? 0 : GUS_MAX(PLACE + (at == 0) - n, 0), "", wide, style,
-            what, ed_mode_word(&s->in), ed_state_word(v));
+            what, tui_macro_recording() ? tui_str(STR_ED_REC)
+            : ed_mode_word(&s->in), ed_state_word(v));
     tui_status_info(buf);
 }

@@ -178,6 +178,8 @@ static void test_home_gold(void)
 static void test_home(void)
 {
     begin();
+    add_task("Order seeds, bulbs, pots and a new garden hose for the summer",
+             TODAY - 3);
     add_task("Paint the fence", TODAY - 2);
     add_task("Call Ada", TODAY);
     add_task("Next week", TODAY + 5);
@@ -200,6 +202,9 @@ static void test_home(void)
     tui_update();
     CHECK(dt_sees("Far away"));
     app_setting_set("desk.days", NULL);
+    /* Of a long title the end is cut, and not what says that it is late. */
+    CHECK(!dt_sees("for the summer"));
+    CHECK(dt_sees(" (late)") && dt_find(" (late)") != dt_find("fence (late)"));
     CHECK(dt_sees("9:00  Tea"));
     CHECK(!dt_sees("Cake"));
     CHECK(tui_cmd_state(CMD_PLAN_OPEN) & TUI_CS_ENABLED);

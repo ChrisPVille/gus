@@ -20,7 +20,8 @@
 typedef struct FileDlg {
     TuiDlg *d;
     TuiExpDlg *x;               /* of the export dialog, or NULL */
-    const char *exts;           /* "gw;txt", NULL = all */
+    const char *exts;           /* "gw;txt", NULL = all; "*;gw;gc" = all, and
+                                 * these are tried on a name without one */
     int mode;
     MemH h;
     u16 size;                   /* of the block */
@@ -162,7 +163,7 @@ static int wanted(const FileDlg *f, const char *name)
     const char *ext = os_path_ext(name), *s = f->exts, *end;
     u16 n = (u16)strlen(ext);
 
-    if (s == NULL || *s == 0)
+    if (s == NULL || *s == 0 || *s == '*')
         return 1;
     for (; ; s = end + 1) {
         for (end = s; *end && *end != ';'; end++)
@@ -341,6 +342,35 @@ static void add_ext(FileDlg *f)
     f->path[n] = 0;
 }
 
+/* There is no such file to open: with the endings of the program, one after the
+ * other, if it has none. Returns the status of the last; the path is as it was
+ * if none is there. */
+static int try_exts(FileDlg *f, OsStat *st)
+{
+    const char *s = own_ext(f);
+    const u16 n = (u16)strlen(f->path);
+    u16 k;
+    int r = GE_NOTFOUND;
+
+    if (s == NULL || *os_path_ext(f->path) || f->path[n - 1] == '.')
+        return r;
+    while (*s && r == GE_NOTFOUND) {
+        for (k = (u16)(n + 1); *s && *s != ';'; s++)
+            if (k < GUS_PATH_MAX - 1)
+                f->path[k++] = *s;
+        f->path[n] = '.';
+        f->path[k] = 0;
+        s += *s == ';';
+        if (f->path[n + 1] != '*')
+            r = os_stat(f->path, st);
+        if (r == GE_OK && st->is_dir)
+            r = GE_NOTFOUND;
+    }
+    if (r == GE_NOTFOUND)
+        f->path[n] = 0;
+    return r;
+}
+
 static int cannot_open(FileDlg *f, int status)
 {
     char what[GUS_PATH_MAX + 20];
@@ -399,11 +429,11 @@ static int accept(FileDlg *f)
     }
     if (f->mode == TUI_FD_DIR)
         return cannot_open(f, GE_NOTFOUND);
-    if (f->mode == TUI_FD_SAVE || r == GE_NOTFOUND) {
+    if (f->mode != TUI_FD_SAVE && r == GE_NOTFOUND)
+        r = try_exts(f, &st);
+    if (f->mode == TUI_FD_SAVE) {
         add_ext(f);
         r = os_stat(f->path, &st);
-    }
-    if (f->mode == TUI_FD_SAVE) {
         if (r != GE_OK)
             return 0;           /* new: saving tells if it cannot be made */
         if (st.is_dir)

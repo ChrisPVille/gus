@@ -394,6 +394,20 @@ static void test_open(void)
     type_in("letters/\n../notes.txt\n");
     CHECK_EQ(file("fd", "gw", TUI_FD_OPEN), IDOK);
     CHECK(chose("/fd/notes.txt"));
+    /* Without an ending: those of the program, in their order; a name that is
+     * there as it is, and one with an ending, are what they are (UX2-018). */
+    type_in("notes\n");
+    CHECK_EQ(file("fd", "gw;md;txt", TUI_FD_OPEN), IDOK);
+    CHECK(chose("/fd/notes.txt"));
+    type_in("letters/jones\n");
+    CHECK_EQ(file("fd", "*;gc;gw;txt", TUI_FD_OPEN), IDOK);
+    CHECK(chose("/fd/letters/jones.gw"));
+    type_in("none\n\n\033");
+    CHECK_EQ(file("fd", "*;gc;gw;txt", TUI_FD_OPEN), IDCANCEL);
+    type_in("big.\n\n\033");
+    CHECK_EQ(file("fd", "gw", TUI_FD_OPEN), IDCANCEL);
+    SCRIPT(all);                        /* and all files are shown */
+    CHECK_EQ(file("fd", "*;gw", TUI_FD_OPEN), IDCANCEL);
     /* The message has the whole of a long name. */
     type_in("letters/../letters/../letters/../letters/../letters/../letters/"
             "../letters/../letters/../nosuchfile.gw\n");
@@ -712,6 +726,12 @@ static void see_ask(void)
     CHECK(dt_sees("Argument:"));
 }
 
+static void see_macro(void)
+{
+    CHECK(dt_sees("Record Macro") && dt_sees("Name of the macro:"));
+    CHECK(!dt_sees("Argument"));
+}
+
 /* The first slice is shown at once, the rest as idle work finds it; what is
  * chosen meanwhile stays chosen. */
 static void see_grow(void)
@@ -773,6 +793,12 @@ static void test_palette(void)
         { SK_ENTER, 0, 0 }, { 0, 0, see_ask }, { 'A', 0, 0 },
         { '.', 0, 0 }, { 'G', 0, 0 }, { SK_ENTER, 0, 0 }
     };
+    /* A macro is asked for by its name (UX2-011). */
+    static const Step macro[] = {
+        { SK_ALT | SK_F10, 0, 0 }, { 'd', 0, 0 }, { ' ', 0, 0 },
+        { 'm', 0, 0 }, { 'a', 0, 0 }, { 'c', 0, 0 }, { SK_ENTER, 0, 0 },
+        { 0, 0, see_macro }, { SK_ESC, 0, 0 }
+    };
     static const Step down[] = {
         { SK_ALT | SK_F10, 0, 0 }, { 'f', 0, 0 }, { 'i', 0, 0 },
         { 'l', 0, 0 }, { 'e', 0, 0 }, { '.', 0, 0 }, { 's', 0, 0 },
@@ -799,6 +825,7 @@ static void test_palette(void)
     RUN(arg);
     CHECK_EQ(seen_cmd, CMD_FILE_OPEN);
     CHECK_STR(seen_arg, "A.G");
+    RUN(macro);
     RUN(down);
     CHECK_EQ(seen_cmd, CMD_FILE_SAVE);
     /* A command with its argument in one line. */

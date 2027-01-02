@@ -150,6 +150,12 @@ static void see_self(void)
     CHECK(sees("letters cannot be put into itself"));
 }
 
+/* Its box is for one that is alone: the others go on without it. */
+static void see_no_self(void)
+{
+    CHECK(!sees("cannot be put into itself"));
+}
+
 static void see_there(void)
 {
     CHECK(sees("The directory letters exists already"));
@@ -194,6 +200,9 @@ static void test_trees(void)
     };
     static const Step itself[] = {
         { SK_ENTER, 0, 0 }, { 0, 0, see_self }, { SK_ENTER, 0, 0 }
+    };
+    static const Step others[] = {
+        { SK_ENTER, 0, 0 }, { 0, 0, see_no_self }
     };
     static const Step deep[] = {
         { SK_ENTER, 0, 0 }, { 0, 0, see_deep }, { SK_ENTER, 0, 0 }
@@ -255,6 +264,19 @@ static void test_trees(void)
     ASKING(itself, td_cmd(CMD_FILES_COPY, NULL));
     ASKING(itself, td_cmd(CMD_FILES_MOVE, NULL));
     CHECK(!td_exists("work/letters/old/letters"));
+    /* With others it is left out, and the message at the end names it. */
+    td_cmd(CMD_FILES_TAGALL, NULL);
+    pick(1);
+    td_type(' ');
+    app_notes_clear();
+    ASKING(others, td_cmd(CMD_FILES_COPY, NULL));
+    CHECK(noted("Left out: letters"));
+    CHECK(noted("Copied: "));
+    CHECK(!td_exists("work/letters/old/letters"));
+    CHECK(td_has("work/letters/old/alpha.txt", "alpha text"));
+    CHECK(td_has("work/letters/old/beta.toy", "beta"));
+    os_remove("work/letters/old/alpha.txt");
+    os_remove("work/letters/old/beta.toy");
     /* What would become too deep or too long is not begun. */
     td_cmd(CMD_FILES_OTHER, NULL);
     td_cmd(CMD_FILES_GOTO, td_abs("other"));
@@ -546,8 +568,10 @@ static void test_change(void)
     pick(1);
     ASKING(full, td_cmd(CMD_FILES_DELETE, NULL));
     CHECK(td_exists("work/letters"));
-    /* In the trash itself files go for good. */
-    td_cmd(CMD_FILES_GOTO, td_abs(dir));
+    /* In the trash itself files go for good. Its command leads there. */
+    td_cmd(CMD_FILES_GOTO, td_abs("other"));
+    CHECK(!sees("index"));
+    td_cmd(CMD_DESK_TRASH, NULL);
     CHECK(sees("index"));
     letters("new~1");
     ASKING(yes, td_cmd(CMD_FILES_DELETE, NULL));

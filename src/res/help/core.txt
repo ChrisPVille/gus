@@ -167,7 +167,7 @@ These are in the menus of most programs and do the same everywhere. Each menu sh
 @for file.import file.export
   Import, Export    files of other programs: see the page of the program
 @for file.pagesetup file.print
-  Page Setup, Print    paper and margins; on paper or into a file
+  Page Setup, Print    paper and margins; printing on paper
 @for file.versions
   Versions          the document as it was when you saved it before
 @for app.quit

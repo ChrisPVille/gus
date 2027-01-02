@@ -336,6 +336,7 @@ int app_doc_progress(int what, u16 permille)
 int app_start(const ScrDriver *drv)
 {
     const GusModule *desk = app_module("desk");
+    const int asked = tui_linear;       /* gus --linear */
     int r;
 
     set_term();
@@ -344,6 +345,8 @@ int app_start(const ScrDriver *drv)
     if (r != GE_OK)
         return r;
     app_apply_look();
+    if (tui_linear && !asked)           /* by a setting, and maybe by mistake */
+        app_key_note(APP_NOTE_LINES);
     tui_file_names(app_title, app_make_name);
     r = desk != NULL ? app_new("desk") : GE_OK;
     if (r != GE_OK) {

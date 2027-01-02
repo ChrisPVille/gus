@@ -365,6 +365,7 @@ struct PrOut {
                                  * once */
     u8 eps;                     /* pr_drv_ps: an EPS file, the one page being a
                                  * picture with the size of the paper */
+    u8 plain;                   /* PR_JOB_PLAIN */
     /* Width of n characters where the driver has letters of its own, set by its
      * begin_doc; NULL: pr_text_width(). */
     PrLen (*width)(const struct PrOut *o, int font, PrLen size, u16 n);
@@ -422,6 +423,8 @@ typedef struct PrJob PrJob;
 
 #define PR_JOB_TWO_PASS 0x01    /* resolve "&P" / "pages" (PR-11): lay out
                                  * once to count, then again to print */
+#define PR_JOB_PLAIN 0x02       /* pr_drv_text: bold and underlined text once,
+                                 * not printed over: a file that is read */
 
 /* Starts a job. src, page, drv and w must stay valid until pr_job_end. */
 int pr_job_begin(PrJob **out, const PrSource *src, const PrPage *page,

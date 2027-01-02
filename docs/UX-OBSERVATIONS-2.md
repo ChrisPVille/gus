@@ -156,6 +156,7 @@ Also: UX2-013, UX2-015, UX2-019, UX2-010, UX2-129, UX2-161.
 **Terminal:** colour xterm 80x24, UTF-8  
 **Suggestion:** Give Tools one letter in every program (L everywhere would do), and think again about whether Settings needs Alt+C more than Chart, Contact and Calendar need their C.  
 **Recommendation:** Do now · small · Make Tools Alt+L in every program: three labels in src/res/desk.grc (Desk, File Manager, viewer) change, and L is free in all menus. Do not move Settings, File Manager or Run: Alt+C, Alt+A and Alt+R everywhere are decided (keys.md, section f.2), so Chart, Contact and Event keep their second letters. Alt+O for Format is not possible in all programs: Notes and Calc use it. On a VT100 the same letters follow Esc.  
+**Done:** grc_test.py (the menus Tools) · Tools is Alt+L in every program: also in the home window, the File Manager, the viewer and the compare window. Gate scripts g2vige follow.  
 - [ ] Accept  - [ ] Reject  - [ ] Already known  - [ ] Do now  - [ ] Later
 **Owner's note:**
 
@@ -166,6 +167,7 @@ Also: UX2-013, UX2-015, UX2-019, UX2-010, UX2-129, UX2-161.
 **Terminal:** colour xterm 80x24, UTF-8  
 **Suggestion:** A message "Pasted 11 rows" on the last line after every paste into cells would have told me; or keep Alt+V free in Calc.  
 **Recommendation:** Do now · small · Say "Pasted: 11x3 cells   Ctrl+Z Undo" after every paste into cells. Since 1799d26 (t_calc_ui, test_paste_over) this is said only when filled cells are replaced; over empty cells nothing is said still. It lands in src/calc/cacmd.c. Leave the key Alt+V: the message is enough.  
+**Done:** t_calc_ui (test_paste_over) · Every paste says how much it was: "Pasted: 2x2 cells   Ctrl+Z Undo", and over filled cells "Pasted: 2x2 cells. Replaced: 2".  
 - [ ] Accept  - [ ] Reject  - [ ] Already known  - [ ] Do now  - [ ] Later
 **Owner's note:**
 
@@ -205,6 +207,7 @@ Also: UX2-013, UX2-015, UX2-019, UX2-010, UX2-129, UX2-161.
 **Terminal:** colour xterm 80x24, UTF-8  
 **Suggestion:** Let Home and End do nothing on a closed list, or open it; and let line mode say once at the start how to leave it.  
 **Recommendation:** Do now · small · Home, End, PgUp and PgDn must not change a closed list; let them do nothing there. Today everything but the arrows goes on to tui_ctl_list_key() (src/tui/tui_dlg.c, RC_COMBO). Down going to the next field is the owner's decision (OWN-04) and stays. This slip can change a setting without the user seeing it.  
+**Done:** t_tui_dlg (test_lists) · Home, End, PgUp and PgDn do nothing on a closed list; Space or Alt+Down opens it, a letter still chooses. Down goes to the next field, as OWN-04 has it.  
 - [ ] Accept  - [ ] Reject  - [ ] Already known  - [ ] Do now  - [ ] Later
 **Owner's note:**
 
@@ -232,6 +235,7 @@ Also: UX2-013, UX2-015, UX2-019, UX2-010, UX2-129, UX2-161.
 **Expected / got:** Expected "Name of the macro:". Got a dialog titled "Record Macro..." with the one field "Argument:"; the same for "Play Macro...".  
 **Terminal:** colour xterm 80x24, UTF-8  
 **Recommendation:** Do now · small · Ask for what is needed: "Name of the macro:". That text is there already (STR_MACRO_NAME); the palette asks with the general STR_ARGUMENT first (src/tui/tui_pal.c). Commands with no text of their own keep "Argument:".  
+**Done:** t_tui_std (test_palette) · Record Macro and Play Macro from the palette ask for the "Name of the macro".  
 - [ ] Accept  - [ ] Reject  - [ ] Already known  - [ ] Do now  - [ ] Later
 **Owner's note:**
 
@@ -242,6 +246,7 @@ Also: UX2-013, UX2-015, UX2-019, UX2-010, UX2-129, UX2-161.
 **Terminal:** colour xterm 80x24, UTF-8  
 **Suggestion:** A word such as "REC" at the right end of the last line while recording; "Recorded regards" when it ends.  
 **Recommendation:** Do now · small · Show REC in the place of INS on the last line while tui_macro_recording() is true, and end with "Recorded regards" (STR_MACRO_DONE, src/res/dialogs.grc; src/edit/edstat.c). It fits the 9 columns of the state and needs no colour.  
+**Done:** t_wr (test_status), t_tui_help (test_play) · REC in the place of INS in Write, Notes and Show while a macro is recorded; at the end "Recorded: regards". Programs without INS (Calc, Cards, Cal, Plan, Desk) have no such place.  
 - [ ] Accept  - [ ] Reject  - [ ] Already known  - [ ] Do now  - [ ] Later
 **Owner's note:**
 
@@ -278,6 +283,7 @@ Also: UX2-013, UX2-015, UX2-019, UX2-010, UX2-129, UX2-161.
 **Expected / got:** "<  Yes   >  <   No   >  < Cancel >" against "<<  OK  >>    < Cancel >". Enter means Yes. Needs a human to judge whether the colour alone is enough on a real screen.  
 **Terminal:** colour xterm 80x24, UTF-8  
 **Recommendation:** Do now · small · Draw << >> around the default button in question boxes too, as in all other dialogs (OWN-12). The buttons are made in tui_msgbox (src/tui/tui_std.c); the golden screens with boxes change. Without colour it is the only mark besides reverse video.  
+**Done:** t_tui_std (tuimsg_vt100.scr) · In a message box the button that Enter presses has << >>, as in dialogs, and the marks go along with the cursor.  
 - [ ] Accept  - [ ] Reject  - [ ] Already known  - [ ] Do now  - [ ] Later
 **Owner's note:**
 
@@ -287,6 +293,7 @@ Also: UX2-013, UX2-015, UX2-019, UX2-010, UX2-129, UX2-161.
 **Expected / got:** Expected whole sentences. Got the quoted fragments on an 80x24 screen.  
 **Terminal:** colour xterm 80x24, UTF-8  
 **Recommendation:** Do now · small · (1) and (4) are done: d3ddb4d, 0fb8e71; tools/grc.py now refuses a dialog text that does not fit (grc_test.py). Left are the last line of Characters (src/app/appaccch.c, src/res/acc.grc) and the hint of Local Echo (src/res/term.grc). Shorten both, and let grc.py check hints as well.  
+**Done:** t_acc (test_more_characters), grc_test.py · Both texts are shorter and whole. tools/grc.py refuses a command help that does not fit the last line (78 characters); it found one more, that of Merge in Write.  
 - [ ] Accept  - [ ] Reject  - [ ] Already known  - [ ] Do now  - [ ] Later
 **Owner's note:**
 
@@ -297,6 +304,7 @@ Also: UX2-013, UX2-015, UX2-019, UX2-010, UX2-129, UX2-161.
 **Terminal:** colour xterm 80x24, UTF-8  
 **Suggestion:** Narrow the list while the name is typed; try the program's ending when the name has none; a "Files of type" choice with "All documents".  
 **Recommendation:** Do now · small · When the name has no ending and there is no such file, try the ending of the program: add_ext() in src/tui/tui_file.c does this for saving already. Narrowing the list while typing, and "All documents", are a second step of medium size for later.  
+**Done:** t_tui_std (test_open), t_desk_home (test_open_new) · A name without an ending is tried with all endings of the program, in their order; Open of the Desk tries gw, gc, gs, grf, txt and md. A name that is there as typed comes first.  
 - [ ] Accept  - [ ] Reject  - [ ] Already known  - [ ] Do now  - [ ] Later
 **Owner's note:**
 
@@ -394,6 +402,7 @@ Also: UX2-013, UX2-015, UX2-019, UX2-010, UX2-129, UX2-161.
 **Terminal:** colour xterm 80x24, UTF-8  
 **Suggestion:** Cut the title, not the mark; or show late ones in another attribute.  
 **Recommendation:** Do now · small · Cut the title and keep "(late)": entry_text() in src/desk/dkhome.c makes one text with STR_HOME_LATE and cuts its end. Measure the mark first. A word works on every terminal; a colour would not.  
+**Done:** t_links (test_home, desk_due_vt100.scr) · The title is cut, and "(late)" stays.  
 - [ ] Accept  - [ ] Reject  - [ ] Already known  - [ ] Do now  - [ ] Later
 **Owner's note:**
 
@@ -884,6 +893,7 @@ Also: UX2-013, UX2-015, UX2-019, UX2-010, UX2-129, UX2-161.
 **Expected / got:** Help and menu disagree; the menu is right.  
 **Terminal:** colour xterm 80x24, UTF-8  
 **Recommendation:** Do now · small · Let the help say Alt+I (src/res/help/show.txt). Ctrl+M is Enter on most terminals. Best written so that the help takes the key from the key map, as the menus do.  
+**Done:** grc_test.py · With UX2-138: the pages of Show say Alt+I, and that Ctrl+M works on a PC and some terminals.  
 - [ ] Accept  - [ ] Reject  - [ ] Already known  - [ ] Do now  - [ ] Later
 **Owner's note:**
 
@@ -1289,6 +1299,7 @@ Also: UX2-013, UX2-015, UX2-019, UX2-010, UX2-129, UX2-161.
 **Terminal:** colour xterm 80x24, UTF-8  
 **Suggestion:** Skip the directory and go on, then say "Copied: 4, left out: general".  
 **Recommendation:** Do now · small · Leave out the directory, go on, and say "Copied: 4 files. Left out: general". Today src/desk/dkops.c stops at STR_TREE_SELF with the job half done and does not say so. t_desk_files (test_trees) needs the new message.  
+**Done:** t_desk_files (test_trees) · With several entries the directory is left out, the others are copied or moved, and the message at the end says "Copied: 4 files. Left out: general". Alone it still gets the box.  
 - [ ] Accept  - [ ] Reject  - [ ] Already known  - [ ] Do now  - [ ] Later
 **Owner's note:**
 
@@ -1299,6 +1310,7 @@ Also: UX2-013, UX2-015, UX2-019, UX2-010, UX2-129, UX2-161.
 **Terminal:** colour xterm 80x24, UTF-8  
 **Suggestion:** An entry "Trash..." in the File menu would be enough.  
 **Recommendation:** Do now · small · An entry "Trash" in the File menu of the File Manager that shows the trash directory in a pane (src/res/desk.grc, src/desk/dkfiles.c). The trash has an index with the origin of each file (app_trash(), src/app/appfile.c), so Restore and Empty can follow as a second step of medium size.  
+**Done:** t_desk_files (test_change) · Trash in the File menu of the File Manager, and in the command palette of every program, shows the deleted files.  
 - [ ] Accept  - [ ] Reject  - [ ] Already known  - [ ] Do now  - [ ] Later
 **Owner's note:**
 
@@ -1385,6 +1397,7 @@ Also: UX2-013, UX2-015, UX2-019, UX2-010, UX2-129, UX2-161.
 **Expected / got:** As described.  
 **Terminal:** colour xterm 80x24, Terminal type "Lines only"  
 **Recommendation:** Do now · small · At the start say once what the mode is and how to leave it: "Lines only, for screen readers. Settings (Alt+C), Terminal type, changes it" (src/tui/tui_lin.c, src/app/appmain.c). Goes with UX2-008, which was the way in by accident. On a VT100 the key is Esc C.  
+**Done:** t_lin_desk (test_note) · Line mode that comes from the setting begins with "Lines only, for screen readers. Settings (Alt+C), Terminal type, changes it" (Esc C on a VT100). gus --linear does not say it.  
 - [ ] Accept  - [ ] Reject  - [ ] Already known  - [ ] Do now  - [ ] Later
 **Owner's note:**
 
@@ -1425,6 +1438,7 @@ Also: UX2-013, UX2-015, UX2-019, UX2-010, UX2-129, UX2-161.
 **Expected / got:** Expected "Esc Close".  
 **Terminal:** colour xterm 80x24, UTF-8  
 **Recommendation:** Do now · small · Say "Esc Close" on both lines where one Esc is enough (STR_HELP_KEYS and STR_HELP_KEYS_INDEX, src/res/dialogs.grc). On a VT100 Esc begins a key, so there the line stays as it is.  
+**Done:** t_tui_help (test_links) · The last line of help says "Esc Close" on every page; on a VT100, where one Esc waits for a key, it stays "L Close".  
 - [ ] Accept  - [ ] Reject  - [ ] Already known  - [ ] Do now  - [ ] Later
 **Owner's note:**
 
@@ -1434,6 +1448,7 @@ Also: UX2-013, UX2-015, UX2-019, UX2-010, UX2-129, UX2-161.
 **Expected / got:** "  Keys of Write  Keys of Write", "  Tables and Charts from Calc  Tables and Charts from Calc", "GUS  GUS". It looks like bold made by overprinting, written out as two copies. The contents at the front also list four entries with nearly the same name ("Export and Import", "Import and Export") for different programs, with nothing to tell them apart.  
 **Terminal:** the shell  
 **Recommendation:** Do now · small · The reviewer is right: it is bold by overprinting, for line printers (overstrike() in src/print/pr_text.c). For a text file, switch it off (src/app/appmanb.c). In the contents, name the program with the entries that have the same name. t_man (test_text) must then check one heading on a line.  
+**Done:** t_man (test_text) · A manual that is written to a text file prints nothing twice; one for a printer still does for bold. In the contents a page that stands with those of another program has its own behind it: Import and Export (Cards).  
 - [ ] Accept  - [ ] Reject  - [ ] Already known  - [ ] Do now  - [ ] Later
 **Owner's note:**
 
@@ -1443,6 +1458,7 @@ Also: UX2-013, UX2-015, UX2-019, UX2-010, UX2-129, UX2-161.
 **Expected / got:** Ctrl+H deleted the "c".  
 **Terminal:** colour xterm 80x24, UTF-8  
 **Recommendation:** Do now · small · Correct the help: no printing "into a file" but File > Export, Alt+I for a new slide, and Ctrl+\ and Ctrl+T beside Ctrl+H and Ctrl+I, with a word that the latter work only on some terminals (src/res/help/write.txt, show.txt and the general page).  
+**Done:** grc_test.py · Print no longer says "into a file"; Alt+I for a new slide; Ctrl+\ and Ctrl+T beside Ctrl+H and Ctrl+I in the key tables of Write and Calc, with a word on terminals.  
 - [ ] Accept  - [ ] Reject  - [ ] Already known  - [ ] Do now  - [ ] Later
 **Owner's note:**
 

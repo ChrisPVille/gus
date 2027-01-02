@@ -70,7 +70,7 @@ What you change is kept in a hidden file beside the workbook until you save, and
   Ctrl+B              Ctrl+B        bold
   Ctrl+F              Ctrl+F        find
   F3, Shift+F3        Esc /, Esc ?  find next, previous
-  Ctrl+H              Ctrl+\        replace
+  Ctrl+H or Ctrl+\    Ctrl+\        replace
   Ctrl+Z, Ctrl+Y      the same      undo, redo
 
 @topic calc.menus The Menus of Calc

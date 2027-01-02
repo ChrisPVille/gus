@@ -5,7 +5,7 @@ Slides and presentations. A deck is written as an outline: a line for each title
   Enter      the next bullet; on an empty one a level up, and then a new slide
   Tab, Shift+Tab   a level lower or higher (Esc ; on a VT100)
 @for show.new
-  Ctrl+M     new slide (Esc I)
+  Alt+I      new slide (Esc I); also Ctrl+M on a PC and some terminals
 @for show.notes
   Alt+U      notes for the speaker (Esc U)
 @for show.slide show.outline notes.other
@@ -142,7 +142,7 @@ In the outline the keys of Write work as well: see [[write.keys|Keys of Write]].
 
   F5, Alt+5      present
   Shift+F5       present from here
-  Ctrl+M, Alt+I  new slide
+  Alt+I          new slide; also Ctrl+M on a PC and some terminals
   Alt+U          speaker notes
   F6, Alt+|      slide or outline
   F9, Alt+%      list or outline

@@ -66,7 +66,7 @@ Type the first letters of a name to jump to it. The View menu changes the order 
 TAGGED FILES
 
 @for files.copy files.move
-If files are tagged, copy, move and delete work on all of them, otherwise on the highlighted one. Before a file is replaced you are asked. A directory is copied or moved with all that is in it. Esc stops that, and GUS says how many files were copied; a directory that is being moved to another disk leaves its old place only when everything has arrived. Links to other directories are not followed. On DOS, without long file names, a path has room for 79 letters: a directory that would not fit is not begun.
+If files are tagged, copy, move and delete work on all of them, otherwise on the highlighted one. Before a file is replaced you are asked. A directory is copied or moved with all that is in it. Esc stops that, and GUS says how many files were copied; a directory that is being moved to another disk leaves its old place only when everything has arrived. Links to other directories are not followed. A directory cannot be put into itself: with several files it is left out, and GUS says so. On DOS, without long file names, a path has room for 79 letters: a directory that would not fit is not begun.
 
 The File menu also packs files into [[archive|archives and copies them to DOS floppies]]. The Tools menu can [[compare|compare]] two tagged files, or a file with one of its versions, and show the [[activity|activity]] in a document or directory.
 
@@ -77,8 +77,8 @@ Only one session can change a document at a time. If a session ended without clo
 
 THE TRASH
 
-@for files.delete
-Deleted files are moved to the directory gus/trash in your home directory (GUSDATA/TRASH on DOS). The file index there tells where each came from. To get one back, move it with the file manager; what you delete inside the trash is gone for good. Only an empty directory can be deleted.
+@for files.delete desk.trash
+Deleted files are moved to the directory gus/trash in your home directory (GUSDATA/TRASH on DOS). The file index there tells where each came from. Trash in the File menu, or in the [[palette|command palette]] of any program, shows them. To get one back, move it with the file manager; what you delete inside the trash is gone for good. Only an empty directory can be deleted.
 
 THE TREE
 

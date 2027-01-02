@@ -2,7 +2,7 @@
 # checker, books and templates. The rest of Write is in write.grc.
 
 # ---- commands ----
-command doc.merge "Mail Merge..." "Fill in the document for each record of an address book or a CSV file, and print it"
+command doc.merge "Mail Merge..." "Fill in the document for each record of an address book or CSV, and print it"
 command doc.book "Chapters..." "Put together a book of the files with its chapters"
 command doc.wholebook "Whole Book" "Show the book with all its chapters as one new document"
 command spell.thesaurus "Thesaurus..." "Look up words that mean the same as the one at the cursor, or the opposite"

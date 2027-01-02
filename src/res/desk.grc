@@ -8,6 +8,7 @@
 # ---- commands: Desk ----
 command desk.home "Home" "Show the home window"
 command desk.files "File Manager" "Copy, move, rename and delete files"
+command desk.trash "Trash" "Show the deleted files in the file manager"
 command desk.run "Run Command..." "Run a command of the system" arg
 command desk.tools "My Commands..." "Run one of the commands from your settings"
 command desk.tool "Run My Command" "Run your command with this number" arg
@@ -170,7 +171,7 @@ string STR_HOME_MAIL "Mail"
 string STR_HOME_NONE "(none)"
 string STR_HOME_LN_START "Start"
 string STR_HOME_DUE "%s  %s"
-string STR_HOME_LATE "%s  %s (late)"
+string STR_HOME_LATE " (late)"
 string STR_HOME_FILES "Files"
 string STR_HOME_SETTINGS "Settings"
 # What the things to start are for: the name of the module, a blank, the text.
@@ -241,6 +242,9 @@ string STR_ERASE_ONE "Remove %s from the trash for good?"
 string STR_ERASE_MANY "Remove %u files from the trash for good?"
 string STR_NOT_EMPTY "%s is not empty.\nOnly empty directories can be deleted."
 string STR_TREE_SELF "%s cannot be put into itself."
+# The endings tried on a name that is typed without one, in this order.
+string STR_OPEN_EXTS "*;gw;gc;gs;grf;txt;md"
+string STR_TREE_OUT "%s. Left out: %s"
 string STR_TREE_THERE "The directory %s exists already.\nPut the files into it? You are asked before one is replaced."
 string STR_TREE_DEEP "%s was not copied:\na file in it would have a path of more than %u letters,\nor there are more than %u levels of directories."
 string STR_TREE_LEFT "%u of the entries in %s %{was|were} not copied."
@@ -249,6 +253,8 @@ string STR_TREE_COPIED "Copied: %u file%{|s}, %u director%{y|ies}"
 string STR_TREE_MOVED "Moved: %u file%{|s}, %u director%{y|ies}"
 string STR_TREE_STOPPED "Stopped. Copied: %u file%{|s}, %u director%{y|ies}"
 string STR_COPY_DONE "%s, to %s"
+string STR_COPIED_N "Copied: %u file%{|s}"
+string STR_MOVED_N "Moved: %u file%{|s}"
 string STR_SAME_FILE "%s would be copied to itself."
 string STR_CANNOT_COPY "copy %s"
 string STR_CANNOT_MOVE "move %s"
@@ -372,7 +378,7 @@ menu MENU_DESK KC_HOME KC_FOUND
     separator
     item "&Redraw Screen" app.redraw
   end
-  popup "&Tools"
+  popup "Too&ls"
     item "&Quick Note..." notes.capture
     item "Quick T&ask..." plan.capture
     item "F&ind in Files..." desk.search
@@ -423,6 +429,7 @@ menu MENU_FILES KC_FILES
     item "Doc&ument Title..." files.title
     item "Ma&ke Directory..." files.mkdir
     item "&Delete..." files.delete
+    item "Tras&h" desk.trash
     item "Propert&ies..." files.info
     item "Take Over &Lock..." files.unlock
     popup "&Pack and Exchange"
@@ -450,7 +457,7 @@ menu MENU_FILES KC_FILES
     item "&Other Pane" files.other
     item "&Read Again" files.refresh
   end
-  popup "&Tools"
+  popup "Too&ls"
     item "Compar&e..." files.compare
     item "Compare &Versions..." files.versions
     item "&Activity" files.activity
@@ -500,7 +507,7 @@ menu MENU_VIEW KC_VIEW
     item "&Top" edit.top
     item "&Bottom" edit.bottom
   end
-  popup "&Tools"
+  popup "Too&ls"
     item "F&ind in Files..." desk.search
     item "&Run Command..." desk.run
     item "&My Commands..." desk.tools

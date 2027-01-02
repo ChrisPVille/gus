@@ -493,6 +493,15 @@ static void test_lists(void)
     static const Step shut[] = {
         { SK_ALT | 's', 0, 0 }, { 0, 0, see_ID_TEST_STYLE }, { SK_ENTER, 0, 0 }
     };
+    /* What goes to an end or a page of an open one does nothing there (UX2-008). */
+    static const Step keys[] = {
+        { SK_ALT | 's', 0, 0 }, { SK_END, 0, 0 }, { SK_PGDN, 0, 0 },
+        { SK_HOME, 0, 0 }, { SK_PGUP, 0, 0 }, { 0, 0, see_shut },
+        { 0, 0, see_ID_TEST_STYLE }, { SK_ENTER, 0, 0 }
+    };
+    static const Step end[] = {
+        { SK_ALT | 's', 0, 0 }, { SK_END, 0, 0 }, { SK_ENTER, 0, 0 }
+    };
     static const Step pick[] = {
         { SK_ALT | 'f', 0, 0 }, { SK_ALT | SK_DOWN, 0, 0 }, { SK_PGDN, 0, 0 },
         { SK_TAB, 0, 0 }, { 0, 0, see_IDOK },
@@ -516,6 +525,11 @@ static void test_lists(void)
     CHECK_STR(text_of(ID_TEST_FONT), "xy");
     CHECK_EQ(changes, 3);
     TRY(shut, IDOK);
+    changes = 0;
+    TRY(keys, IDOK);
+    TRY(end, IDOK);
+    CHECK_EQ(changes, 0);
+    CHECK_STR(text_of(ID_TEST_STYLE), "Blackberry");
     TRY(pick, IDOK);
     CHECK_STR(text_of(ID_TEST_FONT), "Grape");      /* 7 rows below */
     CHECK_STR(text_of(ID_TEST_STYLE), "Banana");

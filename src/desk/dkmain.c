@@ -71,15 +71,16 @@ void dk_hint(u16 fmt, int context, const u16 *cmds)
 
 /* ================= launcher ================= */
 
-/* file.open: asks for a file and opens it in its module. */
+/* file.open: asks for a file and opens it in its module. A name without an
+ * ending is that of a document before it is anything else. */
 static int open_file(const char *path)
 {
     char buf[GUS_PATH_MAX];
 
     if (path == NULL) {
         gus_strlcpy(buf, app_start_dir(), sizeof buf);
-        if (tui_file_dialog(tui_str(STR_OPEN_TITLE), buf, sizeof buf, NULL,
-                            TUI_FD_OPEN) != IDOK)
+        if (tui_file_dialog(tui_str(STR_OPEN_TITLE), buf, sizeof buf,
+                            tui_str(STR_OPEN_EXTS), TUI_FD_OPEN) != IDOK)
             return GE_CANCEL;
         path = buf;
     }
@@ -249,6 +250,7 @@ static int desk_command(void *ctx, u16 cmd, const TuiArg *arg)
     case CMD_DESK_HOME:
         return dk_home_open();
     case CMD_DESK_FILES:
+    case CMD_DESK_TRASH:
         return dk_files_open(NULL);
     case CMD_DESK_RUN:
         return run_command(arg->str);
@@ -295,6 +297,7 @@ static u8 desk_state(void *ctx, u16 cmd)
     case CMD_FILE_NEW:
     case CMD_DESK_HOME:
     case CMD_DESK_FILES:
+    case CMD_DESK_TRASH:
     case CMD_DESK_RUN:
     case CMD_DESK_TOOLS:
     case CMD_DESK_TOOL:

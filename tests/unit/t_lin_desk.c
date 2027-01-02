@@ -4,6 +4,8 @@
 #include "gtest.h"
 #include "t_desk.h"
 #include "t_lin.h"
+#include "appprint.h"
+#include "appclip.h"
 
 static void test_home(void)
 {
@@ -29,6 +31,50 @@ static void test_home(void)
                    "Start:\nToy\nFiles\nSettings\n"));
     td_end();
     CHECK_EQ(strange, 0);
+}
+
+static void terminal(void)
+{
+    ScrCaps caps;
+
+    scr_tty_caps("vt100", &caps);
+    scr_tty_redirect(hear, tk_source, &caps);
+}
+
+static void leave(void)
+{
+    app_print_drop();
+    app_docs_end();
+    app_clip_close();
+    td_end();
+}
+
+/* Begun by the setting, GUS says what this is and how to leave it, once; one
+ * who asks for it on the command line knows (UX2-132). */
+static void test_note(void)
+{
+    static const char says[] = "Lines only, for screen readers. Settings (";
+    char *at;
+
+    td_tree();
+    terminal();
+    CHECK(!tui_linear);
+    CHECK_EQ(app_setting_set("term", "linear"), GE_OK);
+    CHECK_EQ(app_start(&scr_drv_lin), GE_OK);
+    CHECK(tl_heard(says) && tl_heard("), Terminal type, changes it"));
+    at = strstr(heard, says);
+    CHECK(at != NULL && strstr(at + 1, says) == NULL);
+    CHECK(at != NULL && strstr(at, "Window: GUS Desk") != NULL);
+    leave();
+    nheard = 0;
+    heard[0] = 0;
+    terminal();
+    tui_linear = 1;
+    CHECK_EQ(app_start(&scr_drv_lin), GE_OK);
+    CHECK(!tl_heard("for screen readers"));
+    leave();
+    CHECK_EQ(app_setting_set("term", "auto"), GE_OK);
+    app_reset();
 }
 
 static void test_files(void)
@@ -87,6 +133,7 @@ int main(int argc, char **argv)
     (void)td_tty;
     GT_RUN(test_home);
     GT_RUN(test_files);
+    GT_RUN(test_note);
     tk_end();
     return GT_END();
 }
