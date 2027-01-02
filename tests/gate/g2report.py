@@ -1,4 +1,4 @@
-"""g2report.py -- the tables of docs/phase0/g2-report.md, made from what the last
+"""g2report.py -- the tables of a report on gate G2, made from what the last
 run of the gate left in BUILDDIR/gate2 (g2.py BUILDDIR --report)."""
 import glob, json, os, re
 
