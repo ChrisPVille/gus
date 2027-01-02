@@ -6,9 +6,9 @@
 <rect x="28.06" y="10" width="9.33" height="20.3" fill="#ffffff"/>
 <rect x="37.09" y="10" width="45.45" height="20.3" fill="#c0c0c0"/>
 <rect x="82.24" y="10" width="9.33" height="20.3" fill="#ffffff"/>
-<rect x="91.27" y="10" width="45.45" height="20.3" fill="#c0c0c0"/>
-<rect x="136.42" y="10" width="9.33" height="20.3" fill="#ffffff"/>
-<rect x="145.45" y="10" width="54.48" height="20.3" fill="#c0c0c0"/>
+<rect x="91.27" y="10" width="72.54" height="20.3" fill="#c0c0c0"/>
+<rect x="163.51" y="10" width="9.33" height="20.3" fill="#ffffff"/>
+<rect x="172.54" y="10" width="27.39" height="20.3" fill="#c0c0c0"/>
 <rect x="199.63" y="10" width="9.33" height="20.3" fill="#ffffff"/>
 <rect x="208.66" y="10" width="63.51" height="20.3" fill="#c0c0c0"/>
 <rect x="271.87" y="10" width="9.33" height="20.3" fill="#ffffff"/>
@@ -40,8 +40,9 @@
 <text x="37.09" y="24.8" textLength="27.09" fill="#101010">ile</text>
 <text x="82.24" y="24.8" textLength="9.03" fill="#101010" font-weight="bold">V</text>
 <text x="91.27" y="24.8" textLength="27.09" fill="#101010">iew</text>
-<text x="136.42" y="24.8" textLength="9.03" fill="#101010" font-weight="bold">T</text>
-<text x="145.45" y="24.8" textLength="36.12" fill="#101010">ools</text>
+<text x="136.42" y="24.8" textLength="27.09" fill="#101010">Too</text>
+<text x="163.51" y="24.8" textLength="9.03" fill="#101010" font-weight="bold">l</text>
+<text x="172.54" y="24.8" textLength="9.03" fill="#101010">s</text>
 <text x="199.63" y="24.8" textLength="9.03" fill="#101010" font-weight="bold">W</text>
 <text x="208.66" y="24.8" textLength="45.15" fill="#101010">indow</text>
 <text x="271.87" y="24.8" textLength="9.03" fill="#101010" font-weight="bold">H</text>
@@ -72,7 +73,7 @@
 <text x="136.42" y="184.8" textLength="460.53" fill="#c0c0c0">go to the next section, Shift+Tab to the one before</text>
 <rect x="723.37" y="170" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
 <text x="37.09" y="204.8" textLength="72.24" fill="#c0c0c0">a letter</text>
-<text x="136.42" y="204.8" textLength="379.26" fill="#c0c0c0">go to what begins with it in the last line</text>
+<text x="136.42" y="204.8" textLength="478.59" fill="#c0c0c0">go to what is marked with it in the row at the bottom</text>
 <rect x="723.37" y="190" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
 <text x="37.09" y="224.8" textLength="45.15" fill="#c0c0c0">Enter</text>
 <text x="136.42" y="224.8" textLength="63.21" fill="#c0c0c0">open it</text>
@@ -91,22 +92,22 @@
 <text x="19.03" y="324.8" textLength="54.18" fill="#c0c0c0">or the</text>
 <path d="M82.24 327.5 h72.24" stroke="#c0c0c0"/>
 <text x="82.24" y="324.8" textLength="72.24" fill="#c0c0c0">settings</text>
-<text x="154.48" y="324.8" textLength="559.86" fill="#c0c0c0">. The last line of the screen says what the highlighted one is</text>
+<text x="154.48" y="324.8" textLength="559.86" fill="#c0c0c0">. One letter of each name is marked: W Write, C Calc, N Notes,</text>
 <rect x="723.37" y="310" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
-<text x="19.03" y="344.8" textLength="36.12" fill="#c0c0c0">for.</text>
+<text x="19.03" y="344.8" textLength="686.28" fill="#c0c0c0">D Cards, L Cal, S Show, P Plan, T Term, F Files, E Settings. The letter goes</text>
 <rect x="723.37" y="330" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
+<text x="19.03" y="364.8" textLength="623.07" fill="#c0c0c0">there, and Enter starts it. The last line of the screen says what the</text>
 <rect x="723.37" y="350" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
-<text x="19.03" y="384.8" textLength="686.28" fill="#c0c0c0">If GUS ended before you had saved a new document, a line under the date says</text>
+<text x="19.03" y="384.8" textLength="207.69" fill="#c0c0c0">highlighted one is for.</text>
 <rect x="723.37" y="370" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
-<text x="19.03" y="404.8" textLength="225.75" fill="#c0c0c0">so. Enter on it shows the</text>
-<path d="M253.81 407.5 h153.51" stroke="#c0c0c0"/>
-<text x="253.81" y="404.8" textLength="153.51" fill="#c0c0c0">unsaved documents</text>
-<text x="407.32" y="404.8" textLength="9.03" fill="#c0c0c0">.</text>
 <rect x="723.37" y="390" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
+<text x="19.03" y="424.8" textLength="686.28" fill="#c0c0c0">If GUS ended before you had saved a new document, a line under the date says</text>
 <rect x="723.37" y="410" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
-<text x="19.03" y="444.8" textLength="668.22" fill="#c0c0c0">From anywhere, Alt+G (Esc G on a VT100) brings this window back, and Alt+0</text>
+<text x="19.03" y="444.8" textLength="225.75" fill="#c0c0c0">so. Enter on it shows the</text>
+<path d="M253.81 447.5 h153.51" stroke="#c0c0c0"/>
+<text x="253.81" y="444.8" textLength="153.51" fill="#c0c0c0">unsaved documents</text>
+<text x="407.32" y="444.8" textLength="9.03" fill="#c0c0c0">.</text>
 <rect x="723.37" y="430" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
-<text x="19.03" y="464.8" textLength="279.93" fill="#c0c0c0">(Esc 0) lists all open windows.</text>
 <text x="723.37" y="464.8" textLength="9.03" fill="#c0c0c0">v</text>
 <text x="19.03" y="484.8" textLength="27.09" fill="#101010" font-weight="bold">Tab</text>
 <text x="55.15" y="484.8" textLength="36.12" fill="#101010">Link</text>
