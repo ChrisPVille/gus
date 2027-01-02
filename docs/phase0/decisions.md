@@ -439,7 +439,7 @@ Later the same day the owner settled the rest:
 
 ## No general compose (recorded 2027-01-01)
 
-The specification says that a client with a batch in flight "composes further edits meanwhile" (SY-9). GUS builds no function that composes two operations of any kind into one. This departs from the wording of the specification; the effect on the wire is the same. It stands until the owner has given his word on it.
+The specification says that a client with a batch in flight "composes further edits meanwhile" (SY-9). GUS builds no function that composes two operations of any kind into one. This departs from the wording of the specification; the effect on the wire is the same. The owner's agreement is recorded in section 10 of [transform.md](../phase3/transform.md), "Owner's answers".
 
 - While a batch is in flight the further edits are kept as a list of operations. While typing goes on, the last one grows through the `join` that exists already. The transform goes through the list.
 - Detached work on a text becomes one operation that is made from a map of what changed and the document itself.
