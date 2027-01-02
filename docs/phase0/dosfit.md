@@ -643,6 +643,26 @@ now, those that free something in one section (`AT_START` and `AT_END` in `tools
 The line "with a tick" was measured before the sections moved but after the test had stopped asking `doc_link()`; without that, the first line
 would be 60. The resident part went from 201,922 to 201,890 bytes; a text in `docrem` that lay in the constants gave 80 of that.
 
+## Tenth pass: the helper opens later
+
+Done on 2027-01-02, by the owner's decision (decisions.md). The helper of the entry line opens when no key has come
+for half a second (`CA_FHELP_MS`), or with Alt+Down or Alt+J, and then follows the typing until the formula is entered or left. `cawin`
+looks at the formula itself before it calls the helper: behind a whole formula there is nothing to show, and nothing is loaded.
+
+| Loads in 24 keys, two entries of `=MAX(B2,B3)` | Before | Now, limit |
+|---|---:|---:|
+| Typed on; one's own, attached | 16, 20 | 0, 0 |
+| A pause before Enter | 16, 20 | 0, 0 |
+| A pause behind the name: the helper opens | 16, 20 | 16, 20 |
+| A pause between any two keys | 16, 20 | 16, 20 |
+
+The last two came to 18 and 27 at first: the same sections were used in another order, and the area drove out others.
+The words of the last line (READY, "Not calculated") are kept in `castat` now, 110 bytes, so that Enter does not
+read `gr_calc` (7,568) again. The resident part went from 202,274 to 202,338 bytes.
+
+On the CMMC-68 (`b_calc`) a key of that formula takes 70,400 cycles, 68,400 before, which is within the error of
+the clock; the work behind it takes 57,000 and took 375,000.
+
 ## If the budget breaks
 
 17 KB of the budget are free (`make room-dos`). The candidates in [dosmem.md](../phase3/dosmem.md) that are not

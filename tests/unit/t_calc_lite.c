@@ -592,6 +592,7 @@ static int shown(const char *text)
 static void t_helper(void)
 {
     begin();
+    ca_fhelp_ms = 0;                    /* each key is a pause */
     cw_type("=slo");
     CHECK_EQ(shown("SLOPE(range y, range x)  #LITE!"), !HAS);
     CHECK_EQ(shown("SLOPE is not in GUS-Lite"), !HAS);
@@ -608,6 +609,7 @@ static void t_helper(void)
     CHECK_EQ(shown("SUMIFS(") && shown("#LITE!"), !HAS);
     tk_type(SK_ESC);
     tk_type(SK_ESC);
+    ca_fhelp_ms = CA_FHELP_MS;
     cw_type("1\n");
     end();
 }

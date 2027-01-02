@@ -793,6 +793,14 @@ static int while_typing(CaWin *w, u16 cmd)
     case CMD_CALC_ABS:
         ca_line_abs(w);
         return 1;
+    case CMD_CALC_CHOOSE:               /* in a formula from the helper's list */
+        if (w->text[0] != '=' || tui_linear)
+            return 0;
+        w->fh_shut = 0;                 /* also what Esc has closed */
+        ca_fhelp_idle(w);
+        if (w->fhelp == NULL)
+            scr_bell();
+        return 1;
     case CMD_EDIT_PASTE:
         n = ed_clip_text(0, buf, sizeof buf);
         for (i = 0; i < n && buf[i] != '\n'; i++)

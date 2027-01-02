@@ -388,7 +388,11 @@ LOST_CALC = [
 FOUND_CALC = [
     (("GUS ended before", "Calc"), b"\r"),
     (("GUS ended without saving Workbook 1", "restored"), b"\r"),
-    (("4711", Gone("restored")), b"\033x"),
+    # The helper of the entry line comes by itself after a pause, and follows.
+    (("4711", Gone("restored")), b"=SUM"),
+    ("SUM(number, ...)", b"\t"),
+    ("number: a number, or cells", b"4000,58)\r"),
+    ("4058", b"\033x"),
     (("Save the changes", "Workbook 1"), b"n"),
 ]
 

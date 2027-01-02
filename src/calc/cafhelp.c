@@ -5,7 +5,8 @@
  * The texts are the strings STR_FN_* of src/res/func.grc, one for each function
  * in the order of the alphabet: "NAME(first, [second])", what it does, a line for
  * each argument. Nothing is done for a key but to note that the text has changed
- * (caline.c); the work is for idle time, and the window is painted only if it
+ * (caline.c); the work is for idle time, after the first pause in a formula
+ * (CA_FHELP_MS) or the key, and the window is painted only if it
  * shows something else. What it holds is in a block of its own while it is open. */
 #include "ca_ui.h"
 #include "gusres.h"
@@ -373,6 +374,7 @@ static int opened(CaWin *w)
 {
     if (w->fhelp == NULL)
         w->fhelp = mem_pcalloc(sizeof *w->fhelp);
+    w->fh_on = 1;               /* from now on without a pause */
     return w->fhelp != NULL;
 }
 

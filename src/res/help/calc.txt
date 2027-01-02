@@ -52,7 +52,7 @@ What you change is kept in a hidden file beside the workbook until you save, and
   F6                  Esc 6         next part of a split window
   F9                  Esc 9         calculate all again
   Shift+F2, Alt+M     Esc M         note on the cell
-  Alt+Down, Alt+J     Esc J         choose from the list of the cell
+  Alt+Down, Alt+J     Esc J         the cell's list, formula helper
   Ctrl+arrows         Esc arrow     to the end of a block; pages
   Ctrl+Home, End      Esc <, Esc >  first and last cell
   Ctrl+PgDn, PgUp     Esc N, Esc P  next and previous sheet
@@ -103,7 +103,7 @@ A formula begins with =. It calculates with + - * / ^ (power) and % (hundredths)
 
 While you type a formula, the arrow keys behind an operator or a parenthesis choose a cell; hold Shift for a range. Its name appears in the formula.
 
-A box under the entry line helps. Behind = or an operator it lists the functions, names and sheets that begin with what you have typed: Up and Down choose one, Tab or Enter puts it into the formula, Esc closes the list. Between the parentheses of a function the box shows its arguments, the present one marked; those in square brackets can be left out. Formula helper in the [[settings|settings]] turns this off. In the linear mode for screen readers there is no box: Ctrl+^ (Where Am I) tells the argument.
+A box under the entry line helps. It opens when you stop typing for half a second, or at once with Alt+Down or Alt+J (Esc J), and then follows what you type until the formula is entered. Behind = or an operator it lists the functions, names and sheets that begin with what you have typed: Up and Down choose one, Tab or Enter puts it into the formula, Esc closes the list. Between the parentheses of a function the box shows its arguments, the present one marked; those in square brackets can be left out. Formula helper in the [[settings|settings]] turns this off. In the linear mode for screen readers there is no box: Ctrl+^ (Where Am I) tells the argument.
 
 REFERENCES
 

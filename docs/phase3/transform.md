@@ -733,9 +733,9 @@ co-editing undo is kept in memory instead, for an attached document only:
   and sent to the server like any other. Because it is an ordinary operation,
   convergence does not depend on undo at all.
 - An undo that comes out empty (the colleague's change has overwritten all of
-  mine) does nothing and says "Nothing of this change is left to take back".
+  mine) does nothing and says "Nothing of this change is left to undo".
   An undo for which the transform returns `DOC_XF_REFUSE` cannot be done; the
-  step is dropped with "This can no longer be taken back". The steps below it
+  step is dropped with "This can no longer be undone". The steps below it
   would have to be carried over it, which is what was refused, so the whole list
   goes with it.
 - **Redo** is a second list of the same kind: an undo puts the inverse of what
@@ -1066,10 +1066,10 @@ the list, the server's conflict log, and the line for an open cell.
 | A user types into a cell's edit line while another writes the cell | Nothing is lost yet: the edit line is not an operation. The cell shows the colleague's value behind the line | In the status line while the line is open: "NAME has changed this cell. Enter replaces it" |
 | One deletes a row or column, another writes into it | The deletion wins. The written cells are dropped | "Row 7 was deleted by NAME. Your entry in B7 was not kept (was: 1,250)" |
 | One deletes a sheet, another changes it | The deletion wins | "Sheet Costs was deleted by NAME. 3 of your changes were not kept" |
-| Two row, column, sheet or sort commands on one sheet at the same moment; a sort on any sheet and rows in or out on any; a rule, a cross table, what-if table or query that names cells of another sheet, and rows, columns or a sheet changed anywhere; parts of one array formula changed in two ways; a note, rule, chart or hidden-row change on a sheet whose rows or columns change at the same moment | The later is refused and taken back (section 3.6) | "NAME changed the rows of this sheet at the same moment. Your last 2 changes were taken back. Please make them again" |
+| Two row, column, sheet or sort commands on one sheet at the same moment; a sort on any sheet and rows in or out on any; a rule, a cross table, what-if table or query that names cells of another sheet, and rows, columns or a sheet changed anywhere; parts of one array formula changed in two ways; a note, rule, chart or hidden-row change on a sheet whose rows or columns change at the same moment | The later is refused and taken back (section 3.6) | "YOUR LAST 2 CHANGES WERE DROPPED: NAME also edited content" |
 | One deletes a record, another changes it | Delete beats update (specification) | "The card Ada Lovelace was deleted by NAME. Your change of Phone was not kept (was: 555 0100)" |
 | Two change one field of one record | The later wins | "Phone of Ada Lovelace: NAME's entry replaced yours (was: 555 0100)" |
-| Two change the fields of a record set at the same moment | The later is refused | "NAME changed the fields at the same moment. Your change was taken back" |
+| Two change the fields of a record set at the same moment | The later is refused | "YOUR LAST CHANGE WAS DROPPED: NAME also edited content" |
 | Two set one document property, one name, one sheet property | The later wins | "Print range: NAME's setting replaced yours" |
 | Two write the text of one comment | The later wins, with its range | "Your text of a comment was replaced by NAME's (was: see page 4)" |
 | Two set one column's width | The later wins | Nothing |
@@ -1079,7 +1079,7 @@ the list, the server's conflict log, and the line for an open cell.
 | One deletes text with a comment on it | The comment stays, empty, at that place (as today) | Nothing |
 | One adds a table column (a tab in every row) while another adds a row | The new row is one cell short. The model allows rows of unequal length | Nothing. Open question 7 |
 | A sort while another edits a cell in the sorted rows | The cell's new value goes with its row to where the sort put it. The row is not sorted again | Nothing |
-| My undo after a colleague changed the same thing | The colleague's change stays (section 2.2) | "Nothing of this change is left to take back", if so |
+| My undo after a colleague changed the same thing | The colleague's change stays (section 2.2) | "Nothing of this change is left to undo", if so |
 
 The undo of a deletion that beat an update brings back what the deleter saw:
 the record or row without the colleague's lost change. The colleague has the

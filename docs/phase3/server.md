@@ -879,8 +879,8 @@ Every refusal is a line in the log with who, what and on which entry (the specif
 - **If a batch is refused all the same** (the role was taken away while the batch was on
   its way): the server answers NAK with `GE_PERM`. The client does what transform.md 3.6
   builds: it takes back everything after the last clean point, catches up, and tells the
-  user through `app_told()`: "Your last 2 changes were taken back: you may only read this
-  document now". The ROLE message that follows makes the document refuse further changes.
+  user through `app_told()`: "YOUR LAST 2 CHANGES WERE DROPPED by the server:"
+  and the reason. The ROLE message that follows makes the document refuse further changes.
 - Nothing of this opens a box (transform.md, owner's answer to question 1).
 
 ### 3.4 The library on the wire

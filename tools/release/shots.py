@@ -122,8 +122,9 @@ def calc(s, snap):
 
 
 def helper(s, snap):
-    s.wait("READY", "Garden budget").run("edit.goto", "H10").type("=SU").settle(1)
-    snap("calc-helper", "Calc: the helper lists functions while a formula is typed")
+    # It comes half a second after the last key.
+    s.wait("READY", "Garden budget").run("edit.goto", "H10").type("=SU").wait("SUM(number").settle(1)
+    snap("calc-helper", "Calc: after a pause in a formula the helper lists functions")
     # One Esc closes the box and one drops the entry; on a VT100 each is typed twice.
     s.key(*["Esc"] * (4 if s.term == "vt100" else 2)).settle(1)
 

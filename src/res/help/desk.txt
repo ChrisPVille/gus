@@ -119,7 +119,7 @@ The settings are kept in the file gus.ini in your settings directory: .gus in yo
   Paper           the size for new documents
   Tasks due       how many days ahead the [[desk|home window]] shows tasks: 0 to 31
   Date order      whether 12/3 is the 3rd of December or the 12th of March
-  Formula helper  the box in Calc that lists [[calc.formulas|functions]] while you type
+  Formula helper  the box in Calc that lists [[calc.formulas|functions]] when you pause in a formula
 
 History leads to the [[keep|History Settings]]: how long old versions stay.
 

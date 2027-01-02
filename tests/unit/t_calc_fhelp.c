@@ -1,5 +1,6 @@
 /* t_calc_fhelp.c -- the helper of the entry line (cafhelp.c): its texts are those
- * of the functions there are, the list, the arguments, its keys. */
+ * of the functions there are, the list, the arguments, its keys; and that it comes
+ * only after a pause or with its key. */
 #include "gus.h"
 #include "gtest.h"
 #include "t_cw.h"
@@ -299,17 +300,146 @@ static void t_other(void)
     end();
 }
 
+#define LATE 60000U             /* ms: no pause of this test is so long */
+#define KEY (SK_ALT | SK_DOWN)
+
+/* Who types without a pause sees nothing of it, and his Esc leaves the entry. */
+static void t_typing(void)
+{
+    CaWin *w;
+    const char *s;
+
+    begin();
+    w = cw_win();
+    ca_fhelp_ms = LATE;
+    for (s = "=pm"; *s; s++) {
+        tk_type((u8)*s);
+        CHECK(w->fhelp == NULL && !w->fh_on);
+    }
+    dt_gold("calc_typing");
+    for (s = "t(5%/12,12,abs(9))"; *s; s++) {
+        tk_type((u8)*s);
+        CHECK(w->fhelp == NULL);
+    }
+    tk_type(SK_ENTER);
+    CHECK_EQ(w->mode, CM_READY);
+    CHECK_STR(cw_text("A1"), "=PMT(5%/12,12,ABS(9))");
+    cw_type("=su");
+    tk_type(SK_ESC);
+    CHECK_EQ(w->mode, CM_READY);
+    CHECK_STR(cw_text("A2"), "");
+    /* A pause where there is nothing to show is none. */
+    cw_type("=1+");
+    ca_fhelp_ms = 0;
+    cw_drain();
+    CHECK(w->fhelp == NULL && !w->fh_due);
+    ca_fhelp_ms = LATE;
+    cw_type("su");
+    CHECK(w->fhelp == NULL);
+    /* One with something: it is there, and follows what is typed. */
+    ca_fhelp_ms = 0;
+    cw_drain();
+    CHECK(shown("SUM(number, ...)"));
+    ca_fhelp_ms = LATE;
+    cw_type("m(");
+    CHECK(shown("number: a number, or cells"));
+    cw_type("2)");
+    CHECK(w->fhelp == NULL);
+    cw_type("+p");
+    CHECK(shown("PI()"));
+    cw_type("i()\n");
+    CHECK_EQ(w->mode, CM_READY);
+    /* until the formula is entered */
+    cw_type("=p");
+    CHECK(w->fhelp == NULL);
+    tk_type(SK_ESC);
+    ca_fhelp_ms = 0;
+    end();
+}
+
+static void t_key(void)
+{
+    CaWin *w;
+
+    begin();
+    w = cw_win();
+    ca_fhelp_ms = LATE;
+    cw_type("=pm");
+    tk_type(KEY);
+    CHECK(shown("PMT(") && shown("The payment for each period of a loan"));
+    CHECK_STR(w->text, "=pm");
+    tk_type(SK_TAB);                    /* and it follows from then on */
+    CHECK_STR(w->text, "=PMT(");
+    CHECK(shown("rate: the interest for one period"));
+    tk_type(SK_ESC);
+    CHECK_EQ(w->mode, CM_READY);
+    /* Esc closes the list and leaves the entry; the key shows it again. */
+    cw_type("=s");
+    tk_type(SK_ALT | 'j');
+    CHECK(w->fhelp != NULL);
+    tk_type(SK_ESC);
+    CHECK(w->fhelp == NULL && w->mode == CM_ENTER);
+    cw_type("u");
+    CHECK(w->fhelp == NULL);
+    tk_type(KEY);
+    CHECK(shown("SUM(number, ...)"));
+    tk_type(SK_ESC);
+    tk_type(SK_ESC);
+    CHECK_EQ(w->mode, CM_READY);
+    /* Nothing to show: the entry stays. What is no formula ends with the key. */
+    cw_type("=1+");
+    tk_type(KEY);
+    CHECK(w->fhelp == NULL && w->mode == CM_ENTER);
+    CHECK_STR(w->text, "=1+");
+    tk_type(SK_ESC);
+    cw_type("abc");
+    tk_type(KEY);
+    CHECK_EQ(w->mode, CM_READY);
+    CHECK_STR(cw_text("A1"), "abc");
+    ca_fhelp_ms = 0;
+    end();
+}
+
+/* The time as it is for the user: not before half a second, and then by itself. */
+static void t_clock(void)
+{
+    CaWin *w;
+    u32 from;
+
+    begin();
+    w = cw_win();
+    ca_fhelp_ms = CA_FHELP_MS;
+    from = os_ticks();
+    cw_type("=pm");
+    while (w->fhelp == NULL && os_ticks() - from < 20000)
+        (void)tui_step(50);
+    CHECK(os_ticks() - from >= CA_FHELP_MS);
+    cw_drain();
+#ifdef GUS_FULL
+    dt_gold("calc_functions");          /* as ever */
+#endif
+    CHECK(shown("PMT(") && w->mode == CM_ENTER);
+    ca_fhelp_ms = 0;
+    tk_type(SK_ESC);
+    tk_type(SK_ESC);
+    end();
+}
+
 int main(int argc, char **argv)
 {
     cw_main(argc, argv);
     cw_open_mem();
     t_texts();
     cw_close();
+    ca_fhelp_ms = 0;                    /* each key is a pause */
     GT_RUN(t_list);
     GT_RUN(t_keys);
     GT_RUN(t_more);
     GT_RUN(t_names);
     GT_RUN(t_other);
+    GT_RUN(t_typing);
+    GT_RUN(t_key);
+    GT_RUN(t_clock);
     tk_end();
     return GT_END();
 }

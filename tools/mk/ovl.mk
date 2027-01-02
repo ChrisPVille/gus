@@ -15,10 +15,10 @@
 # 44 KB in two sections took a third of the loads); small ones that are always
 # called together are joined, and modules everybody calls (gusio) are resident.
 # Typing and moving in Calc takes 66 KB: cawin_h, cacalc_h, fmdec_h, fmcomp_h, caop_h and
-# cakind_h with what is beside them. A formula brings cafhelp (6 KB), an attached document
+# cakind_h with what is beside them. A pause in a formula brings cafhelp (6 KB), an attached document
 # doclink_h and cabare_h (6 KB): 78 KB, all there at once, and t_linkovl fails if it is not.
 # Functions, decimals and cells with formats need the three sections with _w, too, and the
-# texts of the helper (gr_func, 19 KB): these load when they take turns. On a machine with
+# texts of the helper (gr_func, 19 KB, after a pause): these load when they take turns. On a machine with
 # an 8087 os_fpu_dos comes to that.
 # Files of FULLONLY (tools/mk/full.mk) may stand here, too: they are passed over.
 # The palette reads the commands of all resources each time it opens: the small ones

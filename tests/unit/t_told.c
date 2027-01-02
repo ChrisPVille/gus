@@ -120,10 +120,18 @@ static void t_words(void)
     tui_update();
     t = told(DOC_L_BACK, 0, 3, "bob");
     app_told(NULL, d, &t);
-    line("YOUR LAST 3 CHANGES WERE UNDONE: bob changed the same part.", 1);
+    line("YOUR LAST 3 CHANGES WERE DROPPED: bob also edited content", 1);
+    CHECK_STR(app_note(0), "YOUR LAST 3 CHANGES WERE DROPPED: bob also edited content");
+    t = told(DOC_L_BACK, 0, 1, "bob");
+    app_told(NULL, d, &t);
+    line("YOUR LAST CHANGE WAS DROPPED: bob also edited content", 1);
+    CHECK_STR(app_note(0), "YOUR LAST CHANGE WAS DROPPED: bob also edited content");
+    t = told(DOC_L_BACK, -GE_PERM, 3, "");
+    app_told(NULL, d, &t);
+    line("YOUR LAST 3 CHANGES WERE DROPPED by the server:", 1);
     t = told(DOC_L_BACK, -GE_PERM, 1, "");
     app_told(NULL, d, &t);
-    line("YOUR LAST 1 CHANGE WAS UNDONE by the server:", 1);
+    line("YOUR LAST CHANGE WAS DROPPED by the server:", 1);
     for (i = DOC_L_BROKEN; i <= DOC_L_STALE; i++) {
         t = told(i, 0, 0, "");
         app_told(NULL, d, &t);
@@ -207,7 +215,7 @@ static void t_live(void)
 /* A machine on which each look at the clock takes `step` ms. */
 static u32 slow(void)
 {
-    if (dt_sees("Undoing what the server refused"))
+    if (dt_sees("Dropping what the server refused"))
         boxes++;
     compares += dt_sees("Comparing your work with that of the others");
     joins += dt_sees("Putting your work together");
@@ -238,8 +246,8 @@ static void t_slow(void)
         CHECK_EQ(tx_len(((const TxDoc *)doc_model(xf_c[0].d))->text), 1);
         CHECK(pass == 0 ? boxes == 0 : boxes > 3);
         tui_update();
-        CHECK(!dt_sees("Undoing"));
-        line("YOUR LAST 1 CHANGE WAS UNDONE by the server:", 1);
+        CHECK(!dt_sees("Dropping"));
+        line("YOUR LAST CHANGE WAS DROPPED by the server:", 1);
         app_notes_clear();
         xf_close();
     }
